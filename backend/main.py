@@ -25,6 +25,7 @@ from denon.discovery import discover_receivers
 from routes import power, volume, audio, zone2, media, status, androidtv
 from state import app_state
 from androidtv.registry import registry
+from androidtv.relocate import watch_addresses
 
 # ---- Logging ----
 logging.basicConfig(
@@ -119,8 +120,8 @@ async def _watch_remote(tv):
                 await asyncio.wait_for(tv.connect(tv.host), 12)
         except Exception as exc:
             _LOGGER.warning("TV unavailable: %s", type(exc).__name__)
-        await asyncio.sleep(min(10, delay) if app_state.ws_clients else delay)
-        delay = min(30, delay * 2 if delay!=8 else 15)
+        await asyncio.sleep(10 if tv.connected else delay)
+        delay = 1 if tv.connected else min(30, delay * 2 if delay!=8 else 15)
 
 
 async def _watch_adb(adb):
@@ -182,8 +183,12 @@ async def lifespan(app: FastAPI):
             app_state.android_adb.load_last_host(),
         ))
 
+    discovery_task=None if settings.demo_mode else asyncio.create_task(watch_addresses())
     monitor = asyncio.create_task(telemetry.monitor())
     yield
+    if discovery_task:
+        discovery_task.cancel()
+        await asyncio.gather(discovery_task,return_exceptions=True)
     monitor.cancel()
     await asyncio.gather(monitor, return_exceptions=True)
 

@@ -59,6 +59,7 @@ export default function AndroidTvAdbPanel({
   onStatusChange,
 }: AndroidTvAdbPanelProps) {
   const tvFetch=useTvFetch()
+  const [fallback,snapshot]=useState(0)
   const [host, setHost] = useState(tv?.host || '')
   const [connectPort, setConnectPort] = useState<string | number>(5555)
   const [pairPort, setPairPort] = useState('')
@@ -409,8 +410,8 @@ export default function AndroidTvAdbPanel({
 
       {showScreen && (
       <div className="space-y-4">
-        {connected && status?.host && <VideoPreview host={status.host}/>}
-        <AndroidTvLiveView
+        {connected && status?.host && <VideoPreview host={status.host} fallback={()=>snapshot(n=>n+1)}/>}
+        <AndroidTvLiveView fallback={fallback}
           adbConnected={connected}
           remoteConnected={Boolean(tv?.connected)}
           onRemoteKey={onRemoteKey}

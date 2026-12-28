@@ -69,6 +69,7 @@ export interface AndroidTvLiveViewProps {
   defaultQuality?: 'low' | 'medium' | 'full'
   defaultInterval?: 'fast' | 'balanced' | 'slow'
   defaultLive?: boolean
+  fallback?:number
   className?: string
 }
 
@@ -76,6 +77,7 @@ export default function AndroidTvLiveView({
   adbConnected,
   remoteConnected,
   onRemoteKey,
+  fallback=0,
   variant = 'panel',
   defaultQuality = 'medium',
   defaultInterval = 'balanced',
@@ -98,7 +100,16 @@ export default function AndroidTvLiveView({
   const qualityPreset = SCREENSHOT_PRESETS[quality] || SCREENSHOT_PRESETS.medium
   const [visible,setVisible] = useState(!document.hidden)
   const [afterKey,setAfterKey] = useState(false)
-  const [captured,setCaptured] = useState('')
+  const [captured,setCaptured] = useState(0)
+  const [age,setAge]=useState(0)
+  useEffect(()=>{
+    if(!captured||!visible)return
+    const update=()=>setAge(Math.floor((Date.now()-captured)/1000))
+    update()
+    const timer=window.setInterval(update,1000)
+    return ()=>window.clearInterval(timer)
+  },[captured,visible])
+  useEffect(()=>{if(fallback)void refreshScreenshot()},[fallback])
   const controller = useRef<AbortController|null>(null)
   useEffect(()=>{
     const update=()=>{setVisible(!document.hidden); if(document.hidden) controller.current?.abort()}
@@ -172,7 +183,7 @@ export default function AndroidTvLiveView({
       screenshotRef.current = url
       if(live && performance.now()-requested>2500 && quality!=='low')setQuality('low')
       setScreenshotUrl(url)
-      setCaptured(new Date().toLocaleTimeString())
+      setCaptured(Date.now())
       return true
     } catch (err: any) {
       if (!controller.current?.signal.aborted) setError(err.message)
@@ -236,7 +247,7 @@ export default function AndroidTvLiveView({
         ))}
       </select>
       <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> After key</label>
-      {captured && <time className="text-xs">{captured}</time>}
+      {captured>0 && <time className="text-xs">{age}s ago</time>}
       <TinyButton disabled={!adbConnected || busy} onClick={() => refreshScreenshot()} className="bg-denon-surface text-denon-text border border-denon-border">
         Screenshot
       </TinyButton>
@@ -367,7 +378,7 @@ export default function AndroidTvLiveView({
         {isMini && (
           <div className="mt-2 flex gap-2">
             <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> After key</label>
-      {captured && <time className="text-xs">{captured}</time>}
+      {captured>0 && <time className="text-xs">{age}s ago</time>}
       <TinyButton disabled={!adbConnected || busy} onClick={() => refreshScreenshot()} className="flex-1 bg-denon-surface text-denon-text border border-denon-border">
               Refresh
             </TinyButton>

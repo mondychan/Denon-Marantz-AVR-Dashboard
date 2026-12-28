@@ -1,7 +1,7 @@
 import {useTvFetch} from './TvProfiles'
 import { useState, useRef, useEffect } from 'react'
 
-export default function VideoPreview({host}:{host:string}) {
+export default function VideoPreview({host,fallback}:{host:string;fallback:()=>void}) {
   const tvFetch=useTvFetch()
   const [height,setHeight]=useState("540")
   const [playing,setPlaying]=useState(false)
@@ -15,7 +15,7 @@ export default function VideoPreview({host}:{host:string}) {
     const stop=()=>{if(document.hidden)setPlaying(false)}
     document.addEventListener('visibilitychange',stop)
     const timeout=setTimeout(()=>{
-      if(node.readyState<2){setPlaying(false);setStatus('No H.264 frames. Try screenshots instead.')}
+      if(node.readyState<2){setPlaying(false);setStatus('No H.264 frames. Loading screenshot.');fallback()}
     },12000)
     async function run(){
       try{
@@ -31,8 +31,8 @@ export default function VideoPreview({host}:{host:string}) {
           if(chunk.done)break
           stream.feed({video:chunk.value})
         }
-        if(!abort.signal.aborted)setStatus(node.readyState<2?'H.264 unavailable on this TV':'Preview ended')
-      }catch{if(!abort.signal.aborted)setStatus('Preview unavailable. Use screenshots.')}
+        if(!abort.signal.aborted){if(node.readyState<2)fallback();setStatus(node.readyState<2?'Loading screenshot':'Preview ended')}
+      }catch{if(!abort.signal.aborted){setStatus('Preview unavailable. Loading screenshot.');fallback()}}
       finally{if(!abort.signal.aborted)setPlaying(false)}
     }
     void run()

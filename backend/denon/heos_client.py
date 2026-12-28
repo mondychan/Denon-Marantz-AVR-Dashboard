@@ -31,13 +31,17 @@ class HeosClient:
                 asyncio.open_connection(self._host, self._port), timeout=5
             )
             _LOGGER.info("HEOS connected to %s:%s", self._host, self._port)
+            self._pid=None
             # Discover player
             resp = await self._command("player/get_players")
             if resp and "payload" in resp:
-                for p in resp["payload"]:
-                    self._pid = p.get("pid")
-                    _LOGGER.info("HEOS player: %s (pid=%s)", p.get("name"), self._pid)
-                    break
+                players=resp["payload"]
+                matched=[p for p in players if p.get("ip")==self._host]
+                if len(players)==1 and not players[0].get("ip"):
+                    matched=players
+                self._pid=matched[0].get("pid") if len(matched)==1 else None
+                if self._pid is None:
+                    _LOGGER.warning("No unique local HEOS player. Media controls disabled")
         except Exception as exc:
             _LOGGER.warning("HEOS connection failed: %s", exc)
             self._reader = None
@@ -63,6 +67,8 @@ class HeosClient:
 
     async def _command(self, cmd: str, params: str = "") -> dict[str, Any] | None:
         """Send a HEOS command and return parsed JSON response."""
+        if cmd.startswith("player/") and cmd!="player/get_players" and self._pid is None:
+            return None
         async with self._lock:
             if not self._writer or self._writer.is_closing():
                 await self._reconnect()
