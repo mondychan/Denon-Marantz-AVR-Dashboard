@@ -218,6 +218,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   // Auto collapse on first connect, auto expand on disconnect
   const hasConnectedOnce = useRef(false)
   useEffect(() => {
+    if(tv.pairing){setCardExpanded(true);return}
     if (tv.connected || state.android_adb?.connected) {
       if (!hasConnectedOnce.current) {
         setCardExpanded(false)
@@ -227,7 +228,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
       setCardExpanded(true)
       hasConnectedOnce.current = false
     }
-  }, [tv.connected, state.android_adb?.connected])
+  }, [tv.connected,tv.pairing, state.android_adb?.connected])
   const [toast, setToast] = useState<string | null>(null)
   const [activeFeedback, setActiveFeedback] = useState<{ label: string; state: 'ok' | 'fail' } | null>(null)
   const [adbStatus, setAdbStatus] = useState<AndroidAdbState | null>(state.android_adb || null)

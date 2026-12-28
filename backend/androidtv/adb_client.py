@@ -58,6 +58,7 @@ class AndroidTvAdbClient:
         self.capture_ms = 0
         self.convert_ms = 0
         self.operations = 0
+        self.stream_lock = asyncio.Lock()
 
     @property
     def statefile(self) -> Path:
@@ -111,11 +112,14 @@ class AndroidTvAdbClient:
             if "success" not in out.lower() and "paired" not in out.lower():
                 self.last_error = out.strip() or "ADB pairing failed"
                 raise AdbError(self.last_error)
-            self.host = host
             self.last_error = None
         return {"ok": True, "host": host, "pair_port": port}
 
     async def disconnect(self, *, clear_host: bool = False) -> dict[str, Any]:
+        async with self._lock:
+            return await self._disconnect(clear_host)
+
+    async def _disconnect(self, clear_host):
         if self.enabled and self.serial:
             try:
                 await self._adb("disconnect", self.serial, timeout=5)
@@ -246,6 +250,10 @@ class AndroidTvAdbClient:
             "android.intent.action.MAIN",
             "-c",
             "android.intent.category.LAUNCHER",
+        )
+        output += "\n" + await self._safe_status_part(
+            self._shell("cmd", "package", "query-activities", "--brief", "-a",
+                        "android.intent.action.MAIN", "-c", "android.intent.category.LEANBACK_LAUNCHER"), ""
         )
         favorites = self._load_favorites()
         apps: dict[str, dict[str, Any]] = {}
@@ -446,9 +454,7 @@ class AndroidTvAdbClient:
         data = await self._adb_bytes(*args, timeout=timeout)
         return data.decode(errors="replace")
 
-    async def _adb_bytes(self, *args: str, timeout: float = 8) -> bytes:
-        self._require_enabled()
-        self.operations += 1
+    def environment(self) -> dict[str, str]:
         env = os.environ.copy()
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         android_home = self.storage_dir / ".android"
@@ -456,6 +462,12 @@ class AndroidTvAdbClient:
         env["HOME"] = str(self.storage_dir)
         env["ANDROID_USER_HOME"] = str(self.storage_dir)
         env["ADB_VENDOR_KEYS"] = str(android_home / "adbkey")
+        return env
+
+    async def _adb_bytes(self, *args: str, timeout: float = 8) -> bytes:
+        self._require_enabled()
+        self.operations += 1
+        env = self.environment()
         try:
             proc = await asyncio.create_subprocess_exec(
                 self.adb_path,
@@ -591,13 +603,9 @@ class AndroidTvAdbClient:
         return None
 
     def _encode_input_text(self, text: str) -> str:
-        return (
-            text.replace("%", "%25")
-            .replace(" ", "%s")
-            .replace("\\", "\\\\")
-            .replace('"', '\\"')
-            .replace("'", "\\'")
-        )
+        if not text.isascii():
+            raise ValueError("ADB text requires ASCII. Use Remote for accented characters.")
+        return text.replace(" ", "%s")
 
     def _convert_screenshot(
         self,

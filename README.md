@@ -1,5 +1,18 @@
 # Denon AVR Dashboard
 
+## Independent device controls · 2.0
+
+Main Zone, Zone 2 and Android TV keep separate controls. Android keys never go to an AVR. One TV is active per server. Switching saved TVs changes the active TV for all browsers. The TV screen shows its address and transport. **Auto** uses Remote v2 when connected, otherwise authorized ADB at the same address. Use static DHCP reservations. Failed sends are never automatically repeated. Older clients without a target still use Remote only. ADB text supports ASCII. Use Remote for accented characters.
+
+- Open **TV profiles & diagnostics** for connectivity, service version, Google Play, touchpad, HTTP links and a TV-only sleep timer. The timer checks Android ID before sleep and is cancelled on restart. ADB must be enabled and authorized. Preview requires Android screenrecord with raw H.264 and a browser with Media Source Extensions. A single preview runs for at most two minutes without audio. Screenshots remain available separately.
+- **Audio / EQ** saves AVR-only audio profiles in this browser. Check support on your model before using Quick Select, which can restore volume. The speaker map shows adjusted levels, not live audio activity.
+- **Settings & system health** manages start tab, haptics, repeat speed and local preferences. Local exports exclude authentication tokens and pairing material. Keep a separate protected backup of the Docker /data volume. PWA installation needs HTTPS. Static JS and CSS are cached separately from API responses.
+- Default access remains open for compatibility with trusted LAN deployments. Do not expose directly to the Internet. On HTTPS, set DENON_DASHBOARD_ADMIN_TOKEN to enable login. Optionally add a distinct DENON_DASHBOARD_VIEWER_TOKEN for everyday controls without ADB administration. Both are high-entropy secrets. Browser sessions expire after 30 days or on restart. Revoke sessions from the admin panel.
+- Optional environment settings DENON_DASHBOARD_MAIN_LIMIT and DENON_DASHBOARD_ZONE2_LIMIT constrain direct numeric volume commands. Configure hardware limits on the receiver too. DENON_DASHBOARD_PRELOAD_RADIO=false skips background preload. GET /api/v1/metrics includes revision, reconnects, uptime and capture timing.
+- Build with Node 22 and Python 3.13. Regenerate the Python lock in backend with uv pip compile --python 3.13 --universal --generate-hashes requirements.in -o requirements.txt. Install the lock separately before requirements-dev.txt. Run python -m pytest from backend. Run npm ci, npm run build and npx playwright test from frontend with Chromium installed or CHROME_CHANNEL=chrome.
+
+
+
 A modern, real-time web dashboard for controlling Denon/Marantz AVR receivers and Android TV / Google TV devices. Built with React + FastAPI, communicates with receivers via **telnet** (port 23) and **HEOS CLI** (port 1255), and with Android TV devices via **Android TV Remote protocol v2**.
 
 [![Build](https://github.com/mondychan/Denon-Marantz-AVR-Dashboard/actions/workflows/docker.yml/badge.svg)](https://github.com/mondychan/Denon-Marantz-AVR-Dashboard/actions/workflows/docker.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![React 19](https://img.shields.io/badge/React-19-61dafb) ![Vite 6](https://img.shields.io/badge/Vite-6-646cff) ![FastAPI](https://img.shields.io/badge/FastAPI-0.138-009688) ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab) ![Docker](https://img.shields.io/badge/Docker-ready-2496ed)

@@ -26,6 +26,8 @@ class AppState:
         self.telnet: DenonTelnetClient | None = None
         self.heos: HeosClient | None = None
         self.ws_clients: dict[WebSocket, asyncio.Queue] = {}
+        self.sleep_timer = None
+        self.sleep_end = None
         self._pending: asyncio.TimerHandle | None = None
         self.revision = 0
         self.discovering: bool = False

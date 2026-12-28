@@ -60,7 +60,7 @@ export default function ReceiverTools({state,post}:{state:ReceiverState;post:Pos
       {state.ref_level_offset!=null&&<label>Reference offset <select value={state.ref_level_offset} onChange={e=>command('PSREFLEV '+e.target.value.padStart(2,'0'))}>{[0,5,10,15].map(n=><option key={n} value={n}>{n} dB</option>)}</select></label>}
       {Object.entries(extended).map(([key,value])=><div key={key}>
         <strong>{key} · {value}</strong>
-        {['PSCINEMA EQ','PSLFC','PSDEH','SPPR'].includes(key)&&
+        {['PSCINEMA EQ','PSLFC','PSDEH','SPPR'].includes(key) && (key==='SPPR'||['ON','OFF'].includes(value))&&
           (key==='SPPR'?['1','2']:['ON','OFF']).map(v=><button key={v} onClick={()=>command(key+' '+v)}>{v}</button>)}
         {key==='PSDELAY'&&<input type="number" aria-label="Audio delay in ms" defaultValue={Number(value)} min="0" max="500" onBlur={e=>{if(e.target.value&&e.target.checkValidity()&&Number(value)!==Number(e.target.value)) command('PSDELAY '+e.target.value.padStart(3,'0'))}}/>}
       </div>)}

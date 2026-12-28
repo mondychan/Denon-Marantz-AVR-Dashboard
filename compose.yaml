@@ -52,6 +52,11 @@ services:
       #- DENON_DASHBOARD_ANDROID_TV_CLIENT_NAME=Denon Dashboard
       #- DENON_DASHBOARD_ANDROID_TV_ADB_STORAGE_DIR=/data/adb
       #- DENON_DASHBOARD_LOG_LEVEL=INFO
+      #- DENON_DASHBOARD_PRELOAD_RADIO=false
+      #- DENON_DASHBOARD_MAIN_LIMIT=70
+      #- DENON_DASHBOARD_ZONE2_LIMIT=60
+      #- DENON_DASHBOARD_ADMIN_TOKEN=${DASHBOARD_ADMIN_TOKEN}
+      #- DENON_DASHBOARD_VIEWER_TOKEN=${DASHBOARD_CONTROL_TOKEN}
 
     # ── Traefik labels (optional) ─────────────────────────────────────────────
     # See compose.override.yaml for a working example with Traefik.

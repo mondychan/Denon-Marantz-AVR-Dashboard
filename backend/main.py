@@ -70,6 +70,10 @@ async def _monitor_tv(host, saved):
         adb.host, adb.port = saved
     elif host and adb.enabled:
         adb.host = host
+    await asyncio.gather(_watch_remote(tv), _watch_adb(adb))
+
+
+async def _watch_remote(tv):
     delay = 1
     while True:
         try:
@@ -77,6 +81,13 @@ async def _monitor_tv(host, saved):
                 await asyncio.wait_for(tv.connect(tv.host), 12)
         except Exception as exc:
             _LOGGER.warning("TV unavailable: %s", type(exc).__name__)
+        delay = min(30, delay * 2)
+        await asyncio.sleep(min(10, delay) if app_state.ws_clients else delay)
+
+
+async def _watch_adb(adb):
+    delay = 1
+    while True:
         try:
             if adb.enabled and adb.host:
                 previous = adb._observed
@@ -146,6 +157,12 @@ async def lifespan(app: FastAPI):
             await adb_task
         except asyncio.CancelledError:
             pass
+    if app_state.sleep_timer:
+        app_state.sleep_timer.cancel()
+    pending_adb = getattr(app_state.android_adb, "_reconnect_task", None)
+    if pending_adb:
+        pending_adb.cancel()
+        await asyncio.gather(pending_adb, return_exceptions=True)
     if app_state._calibration_task:
         app_state._calibration_task.cancel()
         await asyncio.gather(app_state._calibration_task, return_exceptions=True)
@@ -210,7 +227,7 @@ if cors_origins:
         CORSMiddleware,
         allow_origins=cors_origins,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-Device"],
     )
 
 # ---- Include routers ----

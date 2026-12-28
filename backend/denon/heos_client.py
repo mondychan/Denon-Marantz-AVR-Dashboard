@@ -71,10 +71,16 @@ class HeosClient:
                 if params:
                     url += f"?{params}"
                 self._writer.write(f"{url}\r\n".encode())
-                await self._writer.drain()
+                await asyncio.wait_for(self._writer.drain(), timeout=3)
 
-                line = await asyncio.wait_for(self._reader.readline(), timeout=5)
-                data = json.loads(line.decode().strip())
+                for _ in range(5):
+                    line = await asyncio.wait_for(self._reader.readline(), timeout=5)
+                    data = json.loads(line.decode().strip())
+                    reply = data.get("heos", {})
+                    if reply.get("command") == cmd and "under process" not in reply.get("message", "").lower():
+                        break
+                else:
+                    raise RuntimeError("No matching HEOS reply")
                 _LOGGER.debug("HEOS RX: %s", data)
                 return data
             except Exception as exc:
@@ -162,7 +168,7 @@ class HeosClient:
                 url = f"heos://browse/browse?{params}"
                 _LOGGER.info("HEOS TX: %s", url)
                 self._writer.write(f"{url}\r\n".encode())
-                await self._writer.drain()
+                await asyncio.wait_for(self._writer.drain(), timeout=3)
 
                 # HEOS may return "command under process" first, then the actual data.
                 # It may also return responses from other commands (e.g. media poller).

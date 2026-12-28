@@ -151,6 +151,7 @@ export default function AndroidTvLiveView({
     if (options.trackBusy !== false) setBusy(true)
     setError(null)
     try {
+      const requested=performance.now()
       const params = new URLSearchParams({
         t: String(Date.now()),
         format: qualityPreset.format,
@@ -167,6 +168,7 @@ export default function AndroidTvLiveView({
       clearScreenshot()
       const url = URL.createObjectURL(blob)
       screenshotRef.current = url
+      if(live && performance.now()-requested>2500 && quality!=='low')setQuality('low')
       setScreenshotUrl(url)
       setCaptured(new Date().toLocaleTimeString())
       return true
@@ -295,7 +297,7 @@ export default function AndroidTvLiveView({
             controls={controls}
             remoteConnected={remoteConnected}
             adbConnected={adbConnected}
-            onClose={() => setFullscreen(false)}
+            onClose={() => {setFullscreen(false);setLive(false);controller.current?.abort()}}
             onRemoteKey={sendOverlayKey}
           />
         )}
@@ -380,7 +382,7 @@ export default function AndroidTvLiveView({
           controls={controls}
           remoteConnected={remoteConnected}
           adbConnected={adbConnected}
-          onClose={() => setFullscreen(false)}
+          onClose={() => {setFullscreen(false);setLive(false);controller.current?.abort()}}
           onRemoteKey={sendOverlayKey}
         />
       )}

@@ -222,10 +222,18 @@ class AndroidTvRemoteClient:
         )
         if await self.remote.async_generate_cert_if_missing():
             _LOGGER.info("Generated Android TV pairing certificate in %s", self.storage_dir)
-        self.remote.add_is_on_updated_callback(self._on_is_on_updated)
-        self.remote.add_current_app_updated_callback(self._on_current_app_updated)
-        self.remote.add_volume_info_updated_callback(self._on_volume_info_updated)
-        self.remote.add_is_available_updated_callback(self._on_is_available_updated)
+        active = self.remote
+
+        def current(callback):
+            def update(value):
+                if active is self.remote:
+                    callback(value)
+            return update
+
+        self.remote.add_is_on_updated_callback(current(self._on_is_on_updated))
+        self.remote.add_current_app_updated_callback(current(self._on_current_app_updated))
+        self.remote.add_volume_info_updated_callback(current(self._on_volume_info_updated))
+        self.remote.add_is_available_updated_callback(current(self._on_is_available_updated))
 
     async def _connect_locked(self) -> None:
         assert self.remote is not None

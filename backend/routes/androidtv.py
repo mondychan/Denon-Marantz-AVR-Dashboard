@@ -7,6 +7,9 @@ import logging
 import re
 import time
 import uuid
+import shlex
+from urllib.parse import urlsplit
+from fastapi.responses import StreamingResponse
 from typing import Literal
 
 from androidtvremote2 import CannotConnect, ConnectionClosed, InvalidAuth
@@ -438,3 +441,111 @@ async def _try_adb_autoconnect(host: str) -> None:
     if previous:
         previous.cancel()
     adb._reconnect_task = asyncio.create_task(_connect())
+
+
+class LinkRequest(BaseModel):
+    target: str
+    url: str = Field(max_length=2048)
+
+
+@router.post("/adb/open-link")
+async def open_link(req: LinkRequest):
+    try:
+        parts = urlsplit(req.url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username:
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "Expected HTTP or HTTPS URL")
+    adb = app_state.android_adb
+    async with adb._lock:
+        if req.target != adb.host or await adb._get_state() != "device":
+            raise HTTPException(409, "ADB target unavailable")
+        result = await _adb_call(adb._shell("am", "start", "-a", "android.intent.action.VIEW",
+                                           "-d", shlex.quote(req.url)))
+        if "Error:" in result:
+            raise HTTPException(400, "No TV app can handle this link")
+        return {"ok": True}
+
+
+@router.get("/adb/video")
+async def video(target: str):
+    """Short opt-in screenrecord preview. No files or transcoding on the host."""
+    adb = app_state.android_adb
+    if not adb.enabled or not adb.serial or adb.host != target or adb.serial != f"{target}:{adb.port}":
+        raise HTTPException(409, "Connect the selected ADB device")
+    if adb.stream_lock.locked():
+        raise HTTPException(409, "Preview already open")
+    serial = adb.serial
+
+    async def chunks():
+        if adb.stream_lock.locked() or serial != adb.serial:
+            return
+        async with adb.stream_lock:
+            proc = await asyncio.create_subprocess_exec(
+                adb.adb_path, "-s", serial, "exec-out", "screenrecord",
+                "--output-format=h264", "--size", "1280x720", "--bit-rate", "2500000",
+                "--time-limit", "120", "-", env=adb.environment(),
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+            )
+            try:
+                async with asyncio.timeout(125):
+                    while serial == adb.serial:
+                        chunk = await asyncio.wait_for(proc.stdout.read(65536), 8)
+                        if not chunk:
+                            break
+                        yield chunk
+            except TimeoutError:
+                return
+            finally:
+                if proc.returncode is None:
+                    proc.kill()
+                await asyncio.shield(proc.communicate())
+
+    return StreamingResponse(chunks(), media_type="video/h264",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+class SleepRequest(BaseModel):
+    target: str
+    minutes: int = Field(ge=0, le=180)
+
+
+@router.post("/adb/timer")
+async def sleep_timer(req: SleepRequest):
+    adb = app_state.android_adb
+    if not adb.enabled or not adb.serial or adb.host != req.target:
+        raise HTTPException(409, "Connect the selected ADB device")
+    if app_state.sleep_end and app_state.sleep_end[0] != req.target:
+        raise HTTPException(409, "A different TV has an active timer")
+    if app_state.sleep_timer:
+        app_state.sleep_timer.cancel()
+    app_state.sleep_end = None
+    if req.minutes:
+        serial = adb.serial
+        identifier = (await adb._shell("settings", "get", "secure", "android_id")).strip()
+        if not re.fullmatch("[0-9a-fA-F]{8,32}", identifier):
+            raise HTTPException(409, "Unable to verify TV identity")
+
+        async def sleep():
+            try:
+                await asyncio.sleep(req.minutes * 60)
+                async with adb._lock:
+                    if serial != adb.serial or adb.host != req.target:
+                        return
+                    check = await adb._shell("settings", "get", "secure", "android_id")
+                    if check.strip() == identifier:
+                        await adb.power_action("sleep")
+            except RuntimeError:
+                _LOGGER.warning("Sleep timer skipped because TV is unavailable")
+            finally:
+                if app_state.sleep_timer is asyncio.current_task():
+                    app_state.sleep_end = None
+
+        app_state.sleep_timer = asyncio.create_task(sleep())
+        app_state.sleep_end = (req.target, time.time() + req.minutes * 60)
+    return {"ok": True, "timer": app_state.sleep_end}
+
+
+@router.get("/adb/timer")
+async def get_sleep_timer():
+    return {"timer": app_state.sleep_end}

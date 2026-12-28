@@ -1,7 +1,7 @@
 # ============================================================
 # Stage 1: Build frontend
 # ============================================================
-FROM node:22-alpine AS frontend-build
+FROM --platform=$BUILDPLATFORM node:22-alpine AS frontend-build
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci --no-audit --no-fund
@@ -23,7 +23,7 @@ RUN mkdir -p /data/androidtv /data/adb && chown -R appuser /data
 
 # Install Python dependencies
 COPY backend/requirements.txt .
-RUN pip install --no-cache-dir --require-hashes -r requirements.txt
+RUN pip install --no-cache-dir --no-compile --require-hashes -r requirements.txt
 
 # Copy backend code
 COPY backend/ .

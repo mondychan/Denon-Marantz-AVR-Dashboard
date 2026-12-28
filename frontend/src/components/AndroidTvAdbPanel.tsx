@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import VideoPreview from './VideoPreview'
 import AndroidTvLiveView from './AndroidTvLiveView'
 import { AndroidAdbState, AndroidTvState } from '../types'
 
@@ -405,6 +406,7 @@ export default function AndroidTvAdbPanel({
 
       {showScreen && (
       <div className="space-y-4">
+        {connected && status?.host && <VideoPreview host={status.host}/>}
         <AndroidTvLiveView
           adbConnected={connected}
           remoteConnected={Boolean(tv?.connected)}
@@ -492,7 +494,7 @@ export default function AndroidTvAdbPanel({
           className="w-full bg-denon-dark border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50"
         />
         <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
-          {filteredApps.map(app => (
+          {connected && filteredApps.map(app => (
             <div key={app.package} className="flex items-center justify-between gap-2 rounded-xl border border-denon-border/50 bg-denon-card/60 p-2">
               <button type="button" onClick={() => launchApp(app)} className="min-w-0 flex-1 text-left">
                 <p className="text-sm font-medium text-denon-text truncate">{app.name}</p>

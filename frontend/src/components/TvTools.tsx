@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 
 type Report = {
   control: boolean; pairing: boolean; authorized: boolean; enabled: boolean | null
@@ -11,7 +11,16 @@ type Props = {
 }
 
 export default function TvTools({ host, mode, setMode, active, connect, send, adb }:Props) {
+  const [timer,setTimer]=useState('')
+  function updateTimer(data:{timer?:[string,number]}){
+    setTimer(data.timer?.[0]===host?new Date(data.timer[1]*1000).toLocaleTimeString():'')
+  }
+  useEffect(()=>{
+    if(!adb)return
+    fetch('/api/v1/androidtv/adb/timer').then(r=>r.json()).then(updateTimer).catch(()=>{})
+  },[host,adb])
   const [results, setResults] = useState<Report>()
+  const [url,setUrl]=useState('')
   const [label, setLabel] = useState('')
   const [message,setMessage] = useState('')
   const [saved,setSaved] = useState<Record<string,string>>(()=>JSON.parse(localStorage.tvProfiles || '{}'))
@@ -64,6 +73,22 @@ export default function TvTools({ host, mode, setMode, active, connect, send, ad
           {results.memory?.MemTotal && <p>Free {results.memory.MemAvailable} / {results.memory.MemTotal} MiB · {Math.floor(Number(results.uptime)/3600)} h uptime {results.temperature!=null&&'· '+results.temperature+' °C'}</p>}
           <a download="tv-diagnostics.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify(results,null,2))}>Export report</a>
         </div>}
+        {adb&&<div className="flex flex-wrap gap-2 items-center">
+          Sleep {timer&&'at '+timer}
+          {[15,30,60,90,0].map(minutes=><button key={minutes} onClick={async()=>{
+            const r=await fetch('/api/v1/androidtv/adb/timer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:host,minutes})})
+            const data=await r.json()
+            if(r.ok)updateTimer(data)
+            else setMessage(data.detail)
+          }}>{minutes?minutes+'m':'Cancel'}</button>)}
+        </div>}
+        {adb&&<form className="flex flex-wrap gap-2" onSubmit={async e=>{
+          e.preventDefault()
+          try{
+            const r=await fetch('/api/v1/androidtv/adb/open-link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:host,url})})
+            setMessage(r.ok?'Link sent':(await r.json()).detail)
+          }catch{setMessage('TV unavailable')}
+        }}><input type="url" required placeholder="https://" value={url} onChange={e=>setUrl(e.target.value)}/><button>Open link on TV</button></form>}
         <p role="status">{message}</p>
         <button disabled={active==='Offline'} onClick={()=>setPad(!pad)}>Touchpad</button>
         {pad&&<div className="touch-none select-none rounded-xl bg-denon-surface p-12 text-center" onPointerDown={e=>{start.current=[e.clientX,e.clientY]; e.currentTarget.setPointerCapture(e.pointerId)}} onPointerUp={e=>{
