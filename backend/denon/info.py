@@ -26,7 +26,10 @@ def host():
     client = app_state.telnet
     if not client or not client.connected or client.host == "mock":
         raise HTTPException(503, "Connect a receiver first")
-    addr = ipaddress.ip_address(client.host)
+    try:
+        addr = ipaddress.ip_address(client.host)
+    except ValueError:
+        raise HTTPException(400,"Receiver information requires a LAN IP")
     if not addr.is_private or addr.is_loopback or addr.is_unspecified or addr.is_link_local:
         raise HTTPException(400, "Invalid receiver address")
     return f"[{addr}]" if addr.version == 6 else str(addr)
@@ -88,8 +91,11 @@ async def read(client, key):
 @router.get("/info")
 async def info(refresh: bool=False):
     address = host()
+    requested=time.monotonic()
     async with _lock:
-        if not refresh and _cache.get("host")==address and time.monotonic() < _cache["expires"]:
+        if address!=host():
+            raise HTTPException(409,"Receiver changed")
+        if (not refresh or requested<_cache.get("finished",0)) and _cache.get("host")==address and time.monotonic() < _cache["expires"]:
             return _cache["data"]
         result = {"host":address, "unavailable":[]}
         async with httpx.AsyncClient(base_url=f"https://{address}:10443",verify=False,trust_env=False,timeout=9) as client:
@@ -100,7 +106,9 @@ async def info(refresh: bool=False):
                     result[key] = await read(client,key)
                 except (httpx.HTTPError, ET.ParseError, ValueError, TypeError):
                     result["unavailable"].append(key)
-        _cache.update(host=address,data=result,expires=time.monotonic()+15)
+        if address!=host():
+            raise HTTPException(409,"Receiver changed")
+        _cache.update(host=address,data=result,finished=time.monotonic(),expires=time.monotonic()+15)
         return result
 
 

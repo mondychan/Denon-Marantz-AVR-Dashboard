@@ -94,7 +94,8 @@ def _expire():
 
 
 _CACHE_TTL = 3600  # 1 hour
-_preload_done = False
+_preload_task: asyncio.Task | None = None
+_preload_receiver = None
 
 
 async def _cache_browse(cid: str | None = None) -> dict:
@@ -108,7 +109,10 @@ async def _cache_browse(cid: str | None = None) -> dict:
             return cached
     if not app_state.heos:
         raise HTTPException(503, "HEOS not connected")
-    result = await app_state.heos.browse_source(TUNEIN_SID, cid)
+    receiver=app_state.heos
+    result = await receiver.browse_source(TUNEIN_SID, cid)
+    if receiver is not app_state.heos:
+        raise HTTPException(409,"Receiver changed")
     if result.get("items"):
         size=len(json.dumps(result,ensure_ascii=False).encode())
         if size > _MAX_BYTES:
@@ -123,13 +127,29 @@ async def _cache_browse(cid: str | None = None) -> dict:
     return result
 
 
-async def preload_radio_stations() -> None:
-    """Background task: preload Local Radio, Trending, and Music genres into cache."""
-    global _preload_done
-    if _preload_done:
-        return
+def schedule_preload():
+    global _preload_task,_preload_receiver
+    if _preload_task and not _preload_task.done():
+        if _preload_receiver is app_state.heos:
+            return
+        _preload_task.cancel()
+    _preload_receiver=app_state.heos
+    _preload_task=asyncio.create_task(preload_radio_stations(app_state.heos))
+
+
+async def stop_preload():
+    if _preload_task and not _preload_task.done():
+        _preload_task.cancel()
+        await asyncio.gather(_preload_task,return_exceptions=True)
+
+
+async def preload_radio_stations(receiver) -> None:
+    """Preload Local Radio, Trending, and Music genres for one receiver."""
+    async def browse(cid=None):
+        if receiver is not app_state.heos:
+            raise HTTPException(409,"Receiver changed")
+        return await _cache_browse(cid)
     try:
-        await asyncio.sleep(10)  # wait for HEOS to be ready
         if not app_state.heos or not app_state.heos.connected:
             _LOGGER.info("Radio preload: HEOS not connected, skipping")
             return
@@ -138,7 +158,7 @@ async def preload_radio_stations() -> None:
         t0 = time.time()
         total = 0
 
-        top = await _cache_browse()
+        top = await browse()
         if not top.get("items"):
             _LOGGER.warning("Radio preload: no top-level categories")
             return
@@ -147,7 +167,7 @@ async def preload_radio_stations() -> None:
         for cat_name in ("Local Radio", "Trending"):
             cat = next((i for i in top["items"] if cat_name in i.get("name", "")), None)
             if cat and cat.get("cid"):
-                result = await _cache_browse(cat["cid"])
+                result = await browse(cat["cid"])
                 n = len([i for i in result.get("items", []) if i.get("playable") == "yes"])
                 total += n
                 _LOGGER.info("Radio preload: %s → %d stations", cat_name, n)
@@ -156,15 +176,14 @@ async def preload_radio_stations() -> None:
         # Preload Music genre station lists
         music = next((i for i in top["items"] if i.get("name") == "Music"), None)
         if music and music.get("cid"):
-            genres = await _cache_browse(music["cid"])
+            genres = await browse(music["cid"])
             for genre in genres.get("items", []):
                 if genre.get("container") == "yes" and genre.get("cid"):
-                    result = await _cache_browse(genre["cid"])
+                    result = await browse(genre["cid"])
                     n = len([i for i in result.get("items", []) if i.get("playable") == "yes"])
                     total += n
                     await asyncio.sleep(0.3)
 
-        _preload_done = True
         _LOGGER.info("Radio preload: done — %d stations cached in %.1fs", total, time.time() - t0)
     except asyncio.CancelledError:
         raise
@@ -178,6 +197,14 @@ async def radio_browse(cid: str | None = None):
     if not app_state.heos:
         raise HTTPException(503, "HEOS not connected")
     return await _cache_browse(cid)
+
+
+@router.get("/radio/count")
+async def radio_count():
+    _expire()
+    prefix=str(getattr(app_state.heos,"_host",""))+":"
+    ids={item["mid"] for key,stations in _INDEX.items() if key.startswith(prefix) for _,item in stations}
+    return {"cached_stations":len(ids),"refreshing":bool(_preload_receiver is app_state.heos and _preload_task and not _preload_task.done())}
 
 
 @router.get("/radio/search")
@@ -210,12 +237,12 @@ async def radio_search(q: str = ""):
 @router.post("/radio/refresh")
 async def radio_refresh():
     """Clear radio cache and re-preload stations in background."""
-    global _preload_done
+    if _preload_receiver is app_state.heos and _preload_task and not _preload_task.done():
+        return {"ok":True}
     for key in list(_BROWSE_CACHE):
         if key.startswith(str(getattr(app_state.heos, "_host", "")) + ":"):
             _drop(key)
-    _preload_done = False
-    asyncio.create_task(preload_radio_stations())
+    schedule_preload()
     return {"ok": True}
 
 

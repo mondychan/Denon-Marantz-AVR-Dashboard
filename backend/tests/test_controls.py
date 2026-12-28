@@ -59,3 +59,19 @@ async def test_launcher_protection(tmp_path):
     with pytest.raises(AdbError):
         await adb.change_enabled("tv.launcher",False)
     assert adb._shell.await_count==2
+
+
+@pytest.mark.asyncio
+async def test_empty_radio_refresh_finishes(monkeypatch):
+    for key in ["_INDEX","_BYTES","_BROWSE_CACHE"]:
+        monkeypatch.setattr(media,key,{})
+    heos=SimpleNamespace(_host="room",connected=True,browse_source=AsyncMock(return_value={"items":[]}))
+    monkeypatch.setattr(app_state,"heos",heos)
+    monkeypatch.setattr(media,"_preload_receiver",None)
+    monkeypatch.setattr(media,"_preload_task",None)
+    await media.radio_refresh()
+    await media.radio_refresh()
+    assert (await media.radio_count())["refreshing"]
+    await media._preload_task
+    assert (await media.radio_count())=={"refreshing":False,"cached_stations":0}
+    heos.browse_source.assert_awaited_once()

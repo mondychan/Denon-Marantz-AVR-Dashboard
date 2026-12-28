@@ -72,6 +72,8 @@ class EcoModeRequest(BaseModel):
 # -- Response models --
 
 class StatusResponse(BaseModel):
+    receiver_ip: str | None = None
+    revision: int = 0
     extended: dict[str, str] = {}
     connected: bool
     discovering: bool = False

@@ -5,7 +5,7 @@ import { useState, useRef, useEffect } from 'react'
 type Report = {
   control: boolean; pairing: boolean; authorized: boolean; enabled: boolean | null
   version?: string; hint: string; temperature?: number; uptime?: string
-  paired?:boolean; network?:Record<string,number>; load?:string[]
+  pairing_saved?:boolean; paired?:boolean; network?:Record<string,number>; load?:string[]
   memory?: { MemTotal?: number; MemAvailable?: number }
 }
 type Props = {
@@ -60,7 +60,7 @@ export default function TvTools({ host, mode, setMode, active, connect, send, ad
           <strong className="text-denon-gold">{results.hint}</strong>
           <p>Remote Service {results.version || 'unknown'} · {results.enabled==null?'unverified':results.enabled?'enabled':'disabled'}</p>
           <p>6466 {results.control?'open':'closed'} · 6467 {results.pairing?'open':'closed'} · ADB {results.authorized?'authorized':'unavailable'}</p>
-          <p>Remote v2 · {results.paired?'Paired':'Pairing not confirmed'}</p>
+          <p>Remote v2 · {results.paired?'Paired':results.pairing_saved?'Pairing files saved · waiting for verification':'Pairing not confirmed'}</p>
           {results.load&&<p>CPU load · 1 / 5 / 15 min · {results.load.join(' / ')}</p>}
           {results.network&&<p>{Object.entries(results.network).map(([k,v])=>v+' '+k).join(' · ')}</p>}
           {results.memory?.MemTotal && <p>Free {results.memory.MemAvailable} / {results.memory.MemTotal} MiB · {Math.floor(Number(results.uptime)/3600)} h uptime {results.temperature!=null&&'· '+results.temperature+' °C'}</p>}

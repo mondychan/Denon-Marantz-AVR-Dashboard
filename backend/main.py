@@ -77,6 +77,8 @@ async def _auto_discover_and_connect() -> None:
                         save_preferences({**load_preferences(),"receiver_usn":identity})
                     except OSError:
                         _LOGGER.warning("Unable to persist receiver identity")
+                if settings.preload_radio:
+                    media.schedule_preload()
                 receiver=app_state.telnet
                 while receiver and app_state.telnet is receiver:
                     await asyncio.sleep(30)
@@ -147,8 +149,8 @@ async def _start_receiver(host):
         await app_state.connect_to_host(host)
     else:
         await _auto_discover_and_connect()
-    if settings.preload_radio:
-        await media.preload_radio_stations()
+    if settings.preload_radio and app_state.heos:
+        media.schedule_preload()
 
 
 @asynccontextmanager
@@ -192,6 +194,7 @@ async def lifespan(app: FastAPI):
     monitor.cancel()
     await asyncio.gather(monitor, return_exceptions=True)
 
+    await media.stop_preload()
     # Graceful shutdown: cancel background tasks
     if bg_task and not bg_task.done():
         bg_task.cancel()

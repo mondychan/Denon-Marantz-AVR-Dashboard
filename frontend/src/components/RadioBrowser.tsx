@@ -128,12 +128,11 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
   const cacheRef = useRef(new Map<string, RadioItem[]>())
   const searchInputRef = useRef<HTMLInputElement>(null)
   const searchAbortRef = useRef<AbortController | null>(null)
-  const refreshTargetRef = useRef(0)
   const prevOpenRef = useRef(false)
 
   const currentTitle = navStack.length > 0 ? navStack[navStack.length - 1].title : 'Internet Radio'
   const currentCid = navStack.length > 0 ? navStack[navStack.length - 1].cid : null
-  const cacheKey = currentCid ?? '__root__'
+  const cacheKey = host+':'+(currentCid ?? '__root__')
 
   useEffect(() => {
     if (open && !prevOpenRef.current) {
@@ -164,6 +163,7 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
       .then(data => {
         if (fetchIdRef.current !== id) return
         const fetched = data.items ?? []
+        if(cacheRef.current.size>=32)cacheRef.current.delete(cacheRef.current.keys().next().value!)
         cacheRef.current.set(cacheKey, fetched)
         setItems(fetched); setLoading(false)
       })
@@ -193,8 +193,10 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
     let active = true
     const poll = async () => {
       try {
-        const r = await fetch('/api/v1/media/radio/search?q=__')
-        const d = await r.json() as { cached_stations?: number }
+        if(document.hidden)return
+        const r = await fetch('/api/v1/media/radio/count')
+        const d = await r.json() as { cached_stations?: number;refreshing:boolean }
+        if(active)setRefreshing(d.refreshing)
         if (active) setCachedCount(d.cached_stations ?? 0)
       } catch { /* ignore */ }
     }
@@ -203,11 +205,6 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
     return () => { active = false; clearInterval(interval) }
   }, [open])
 
-  useEffect(() => {
-    if (refreshing && cachedCount >= refreshTargetRef.current && cachedCount > 0) {
-      setRefreshing(false)
-    }
-  }, [cachedCount, refreshing])
 
   useEffect(() => {
     const q = searchQuery.trim()
@@ -306,7 +303,6 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
                 <motion.button
                   onClick={async () => {
                     if (refreshing) return
-                    refreshTargetRef.current = Math.max(cachedCount, 100)
                     setRefreshing(true); setCachedCount(0); cacheRef.current.clear()
                     try {
                       await fetch('/api/v1/media/radio/refresh', { method: 'POST' })

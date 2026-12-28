@@ -709,6 +709,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/radio/count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Radio Count */
+        get: operations["radio_count_api_v1_media_radio_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/radio/search": {
         parameters: {
             query?: never;
@@ -1841,6 +1858,13 @@ export interface components {
         };
         /** StatusResponse */
         StatusResponse: {
+            /** Receiver Ip */
+            receiver_ip?: string | null;
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
             /**
              * Extended
              * @default {}
@@ -3116,6 +3140,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    radio_count_api_v1_media_radio_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };

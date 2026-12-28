@@ -271,11 +271,14 @@ async def remote_diagnostics(target: str):
             uptime = up.split()[0] if up else None
             if temp.strip().isdigit():
                 temperature = int(temp.strip()) / (1000 if int(temp.strip()) > 1000 else 1)
-    hint = ("Enable Remote Service" if enabled is False else
+    saved = (tv.host==host and tv.load_last_host()==host
+             and (tv.storage_dir/"cert.pem").is_file() and (tv.storage_dir/"key.pem").is_file())
+    hint = ("TV unreachable. Check power and network before pairing again" if not (control or pairing or authorized) else
+            "Enable Remote Service" if enabled is False else
             "Update Remote Service in Google Play" if version and int(version.split(".")[0]) < 5 else
             "Check Remote Service and network" if not control or not pairing else
             "Ready" if tv.host == host and tv.connected else "Connect or start pairing")
-    return dict(host=host, control=control, pairing=pairing, authorized=authorized, network=network, load=load, paired=tv.paired,
+    return dict(host=host, control=control, pairing=pairing, authorized=authorized, network=network, load=load, paired=tv.paired, pairing_saved=saved,
                 version=version, enabled=enabled, memory=memory, uptime=uptime, temperature=temperature, hint=hint)
 
 
