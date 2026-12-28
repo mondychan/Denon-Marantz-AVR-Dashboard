@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useEffect,useState} from 'react'
 import type {components} from '../api.generated'
 type Values=components['schemas']['Controls']
@@ -22,7 +23,7 @@ export default function SystemControls({protectedMode}:{protectedMode:boolean}){
   }
   useEffect(()=>{load().catch(()=>notify('Unable to load settings'))},[protectedMode])
   return <details>
-    <summary>Receiver limits &amp; polling</summary>
+    <summary>{t('Receiver limits & polling')}</summary>
     {values&&<form className="grid gap-3" onSubmit={async e=>{
       e.preventDefault()
       try{
@@ -39,7 +40,7 @@ export default function SystemControls({protectedMode}:{protectedMode:boolean}){
             value={Number.isNaN(values[key])?'':values[key]} onChange={e=>set({...values,[key]:e.target.valueAsNumber})}/>
         </label>)}
       <label><input type="checkbox" checked={values.preload_radio} onChange={e=>set({...values,preload_radio:e.target.checked})}/> Preload stations on server startup</label>
-      <button>Save settings</button>
+      <button>{t('Save settings')}</button>
     </form>}
     <p role="status">{message}</p>
     {devices.map(d=><div key={d.id} className="break-words">{d.role} · {d.browser} {d.current?'This device':

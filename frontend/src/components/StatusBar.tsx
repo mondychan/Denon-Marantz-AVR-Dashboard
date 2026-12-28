@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { fadeInUp, FAST, SPRING, PULSE } from '../variants'
@@ -18,7 +19,8 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
   const isAndroidTv = activeZone === 'androidtv'
   const telnetOk = state.connected
   const androidTvOk = androidTv.connected
-  const power = isAndroidTv ? androidTv.is_on : state.power
+  const z3=state.extended?.['Zone 3 power']
+  const power = isAndroidTv ? androidTv.is_on : activeZone==='zone2'?state.z2_power:activeZone==='zone3'?(z3==null?null:z3==='ON'):state.power
   const adb = state.android_adb
   const adbOk = adb?.connected && adb.authorized && (!androidTv.host || androidTv.host === adb.host)
   const ok = (isAndroidTv ? androidTvOk || adbOk : telnetOk) && wsConnected
@@ -40,7 +42,7 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
               animate={ok ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
               transition={ok ? PULSE : undefined}
             />
-            {ok ? (isAndroidTv && !androidTvOk ? 'ADB online' : 'Connected') : 'Disconnected'}
+            {ok ? (isAndroidTv && !androidTvOk ? 'ADB online' : t('Connected')) : t('Disconnected')}
             <motion.div
               animate={{ rotate: expanded ? 180 : 0 }}
               transition={SPRING}

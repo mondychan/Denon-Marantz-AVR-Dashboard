@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useTvFetch} from './TvProfiles'
 import { useState, useRef, useEffect } from 'react'
 
@@ -44,15 +45,15 @@ export default function TvTools({ host, mode, setMode, active, connect, send, ad
       <strong className="flex-1 truncate">{host || 'Android TV'}</strong>
       <span className={active==='Offline'?'text-denon-muted':'text-denon-green'}>{active}</span>
       <select aria-label="Control transport" value={mode} onChange={e=>setMode(e.target.value)}>
-        <option value="auto">Auto</option><option value="remote">Remote only</option><option value="adb">ADB only</option>
+        <option value="auto">Auto</option><option value="remote">{t('Remote only')}</option><option value="adb">{t('ADB only')}</option>
       </select>
     </div>
     <details>
-      <summary>TV profiles &amp; diagnostics</summary>
+      <summary>{t('TV profiles & diagnostics')}</summary>
       {host && <>
         <div className="flex flex-wrap gap-2">
-          <button onClick={()=>check()}>Run diagnostics</button><button onClick={()=>connect(host)}>Reconnect</button>
-          {adb&&<><button onClick={()=>check('wake')}>Wake TV</button><button onClick={()=>check('store')}>Open Google Play</button></>}
+          <button onClick={()=>check()}>{t('Run diagnostics')}</button><button onClick={()=>connect(host)}>{t('Reconnect')}</button>
+          {adb&&<><button onClick={()=>check('wake')}>{t('Wake TV')}</button><button onClick={()=>check('store')}>{t('Open Google Play')}</button></>}
           {results?.enabled===false&&adb&&<button onClick={()=>confirm('Enable Remote Service on '+host+'?')&&check('enable')}>Enable Remote Service</button>}
         </div>
         {results && <div className="space-y-1">

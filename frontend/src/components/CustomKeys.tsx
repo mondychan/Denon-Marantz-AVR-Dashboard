@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useState} from 'react'
 
 import type {components} from '../api.generated'
@@ -20,15 +21,15 @@ export default function CustomKeys({host,disabled,send}:{host:string;disabled:bo
     <div className="flex flex-wrap gap-2">
       {keys.map(k=><button key={k} disabled={disabled} onClick={()=>send(k,k)}>{k.replace(/_/g,' ')}</button>)}
     </div>
-    <details><summary>Edit quick keys</summary>
+    <details><summary>{t('Edit quick keys')}</summary>
       <select aria-label="Add key" value="" onChange={e=>update([...keys,e.target.value])}>
-        <option value="" disabled>Add a key</option>
-        {choices.filter(k=>!keys.includes(k)).map(k=><option key={k}>{k}</option>)}
+        <option value="" disabled>{t('Add a key')}</option>
+        {choices.filter(k=>!keys.includes(k)).map(k=><option key={k} value={k}>{k}</option>)}
       </select>
       {keys.map((k,i)=><div className="flex gap-2 items-center" key={k}>
         <span className="flex-1">{k}</span>
         <button disabled={!i} aria-label={'Move up '+k} onClick={()=>{const copy=[...keys];copy.splice(i,1);copy.splice(i-1,0,k);update(copy)}}>↑</button>
-        <button onClick={()=>update(keys.filter(key=>key!==k))}>Hide</button>
+        <button onClick={()=>update(keys.filter(key=>key!==k))}>{t('Hide')}</button>
       </div>)}
     </details>
   </section>

@@ -1,3 +1,4 @@
+import {t} from './locale'
 import { useState, useEffect, memo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { applyThemeConfig } from './theme'
@@ -105,8 +106,8 @@ export default function App() {
   const setupReason = info?.receiver_ip === '0.0.0.0' ? 'no_host' : 'connect_failed'
 
   const deviceName = info?.device_name ?? 'Denon AVR'
-  const zoneName = info?.zone1_name ?? 'Main Zone'
-  const z2Name = info?.zone2_name ?? 'Zone 2'
+  const zoneName = info?.zone1_name ?? t('Main Zone')
+  const z2Name = info?.zone2_name ?? t('Zone 2')
   const channelNames = (info?.channel_names && Object.keys(info.channel_names).length > 0)
     ? info.channel_names
     : FALLBACK_CHANNEL_NAMES
@@ -126,9 +127,9 @@ export default function App() {
   })
 
   const mainSections: { id: Section; label: string }[] = [
-    { id: 'controls', label: 'Controls' },
-    { id: 'speakers', label: 'Speakers' },
-    { id: 'audio', label: 'Audio / EQ' },
+    { id: 'controls', label: t('Controls') },
+    { id: 'speakers', label: t('Speakers') },
+    { id: 'audio', label: t('Audio / EQ') },
   ]
 
   return (
@@ -141,7 +142,7 @@ export default function App() {
         wsConnected={wsConnected}
         receiverIp={info?.receiver_ip}
         onOpenThemeModal={() => setThemeModalOpen(true)}
-        activeZone={zone}
+        activeZone={zone==='zone2'&&third?'zone3':zone}
       />}
 
       {zone!=='androidtv'&&<DashboardSettings/>}
@@ -174,7 +175,7 @@ export default function App() {
         >
           <span className="flex items-center justify-center gap-2">
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
-            {state.extended?.['Zone 3 power']?'Zones 2 / 3':z2Name}
+            {state.extended?.['Zone 3 power']?t('Zones 2 / 3'):z2Name}
           </span>
         </motion.button>
         <motion.button
@@ -230,6 +231,14 @@ export default function App() {
                   ))}
                 </div>
 
+                {activeSection!=='controls'&&state.power&&<div className="sticky top-1 z-30 mb-3 bg-denon-card rounded-2xl shadow-lg">
+                  <div className="flex items-center justify-between p-2 gap-2">
+                    <button className="btn-ghost" onClick={()=>sendCommand(state.muted?'MUOFF':'MUON')}>{state.muted?'Unmute':'Mute'}</button>
+                    <button className="btn-ghost" aria-label="Volume down" onClick={()=>sendCommand('MVDOWN')}>−</button>
+                    <strong>{state.volume==null?'—':(state.volume-80).toFixed(1)+' dB'}</strong>
+                    <button className="btn-ghost" aria-label="Volume up" onClick={()=>sendCommand('MVUP')}>+</button>
+                  </div>
+                </div>}
                 <AnimatePresence mode="wait">
                   <motion.div
                     key={activeSection}
@@ -274,6 +283,7 @@ export default function App() {
                         </div>
                         <div className="lg:col-span-2">
                           <SubwooferLevel state={state} post={post} />
+                          {state.subwoofer2_level!=null&&<SubwooferLevel index={2} state={state} post={post}/>}
                         </div>
                       </>
                     )}
@@ -340,7 +350,7 @@ export default function App() {
               activeAndroidPanel={activeAndroidPanel}
               setActiveAndroidPanel={setActiveAndroidPanel}
             /></>}</TvProfiles></Suspense>
-            <div className="mt-4"><DashboardSettings/></div>
+            <div className="mt-4"><DashboardSettings tvOnly/></div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -363,7 +373,7 @@ export default function App() {
         <NavTab
           onClick={() => setZone('zone2')}
           active={zone === 'zone2'}
-          label={state.extended?.['Zone 3 power']?'Zones 2 / 3':z2Name}
+          label={state.extended?.['Zone 3 power']?t('Zones 2 / 3'):z2Name}
           icon={
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
               <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>
@@ -388,7 +398,7 @@ export default function App() {
               onClick={() => { setZone('main'); setActiveSection('controls') }}
               active={zone === 'main' && activeSection === 'controls'}
               dim={zone !== 'main'}
-              label="Controls"
+              label={t('Controls')}
               icon={
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                   <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
@@ -403,7 +413,7 @@ export default function App() {
               onClick={() => { setZone('main'); setActiveSection('speakers') }}
               active={zone === 'main' && activeSection === 'speakers'}
               dim={zone !== 'main'}
-              label="Speakers"
+              label={t('Speakers')}
               icon={
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                   <path d="M11 5L6 9H2v6h4l5 4V5z"/>
@@ -415,7 +425,7 @@ export default function App() {
               onClick={() => { setZone('main'); setActiveSection('audio') }}
               active={zone === 'main' && activeSection === 'audio'}
               dim={zone !== 'main'}
-              label="Audio"
+              label={t('Audio')}
               icon={
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                   <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
@@ -428,7 +438,7 @@ export default function App() {
             <NavTab
               onClick={() => setActiveAndroidPanel('remote')}
               active={activeAndroidPanel === 'remote'}
-              label="Remote"
+              label={t('Remote')}
               icon={
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                   <rect x="5" y="2" width="14" height="20" rx="2" />
@@ -440,7 +450,7 @@ export default function App() {
             <NavTab
               onClick={() => setActiveAndroidPanel('screen')}
               active={activeAndroidPanel === 'screen'}
-              label="Screen"
+              label={t('Screen')}
               icon={
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                   <rect x="3" y="3" width="18" height="18" rx="2" />
@@ -452,7 +462,7 @@ export default function App() {
             <NavTab
               onClick={() => setActiveAndroidPanel('apps')}
               active={activeAndroidPanel === 'apps'}
-              label="Apps"
+              label={t('Apps')}
               icon={
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                   <rect x="3" y="3" width="7" height="7" rx="1" />

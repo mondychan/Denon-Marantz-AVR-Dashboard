@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import CustomKeys from "./CustomKeys"
 import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useRef, useState } from 'react'
@@ -472,7 +473,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                   onClick={disconnect}
                   className="text-xs font-medium text-denon-gold hover:text-denon-text disabled:opacity-40"
                 >
-                  Change device
+                  Disconnect Remote
                 </button>
               )}
               <button
@@ -696,7 +697,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 />
                 {window.isSecureContext&&navigator.clipboard&&<button className="btn-ghost" onClick={async()=>{
                   try{setText(await navigator.clipboard.readText())}catch{alert('Paste into the text field using your keyboard.')}
-                }}>Paste</button>}
+                }}>{t('Paste')}</button>}
                 <button className="btn-primary font-medium remote-row-btn px-4 rounded-xl" disabled={!connected || !text.trim() || busy !== null} onClick={sendText}>
                   Send
                 </button>

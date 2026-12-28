@@ -151,7 +151,7 @@ class DenonTelnetClient:
 
     async def send(self, command: str) -> bool:
         """Send a raw telnet command (without CR)."""
-        if not isinstance(command, str) or not _COMMAND_RE.match(command):
+        if not isinstance(command, str) or not _COMMAND_RE.fullmatch(command):
             _LOGGER.warning("Invalid command rejected: %s", command)
             return False
             
@@ -164,7 +164,7 @@ class DenonTelnetClient:
             current = self.state.get("volume" if main else "z2_volume")
             if volume[1]=="Z3":
                 raw=self.state.get("extended",{}).get("Zone 3 volume")
-                current=float(raw) if raw else None
+                current=float(raw) if raw and raw.replace(".","",1).isdigit() else None
             if value == "UP":
                 if limit < 98 and (current is None or current + (0.5 if main else 1) > limit):
                     return False
@@ -323,7 +323,7 @@ class DenonTelnetClient:
                 key, value = "Zone 3 mute", part[2:]
             elif part.startswith("SLP"):
                 key, value = "Zone 3 sleep", part[3:]
-            elif part.isdigit():
+            elif re.fullmatch(r"[0-9]{2}5?",part):
                 key, value = "Zone 3 volume", str(self._parse_volume(part)).removesuffix(".0")
             elif part and part not in ("MU","SLP"):
                 key, value = "Zone 3 source", part
@@ -425,6 +425,9 @@ class DenonTelnetClient:
         # Subwoofer level
         elif line.startswith("PSSWL2"):
             val = line[6:].strip()
+            if val=="OFF":
+                self.state["subwoofer2_level"]=None
+                changed=True
             if val not in ("ON", "OFF", "?", ""):
                 try:
                     self.state["subwoofer2_level"] = int(val); changed = True

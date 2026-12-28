@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import type { PostFn } from '../types'
 
@@ -62,7 +63,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
   if (entries.length === 0) {
     return (
       <div className="card">
-        <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider mb-3">Speaker Levels</h2>
+        <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider mb-3">{t('Speaker Levels')}</h2>
         <p className="text-xs text-denon-muted/60">Turn on the receiver to see speaker levels.</p>
       </div>
     )
@@ -71,7 +72,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
   return (
     <div className="card">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider">Speaker Levels</h2>
+        <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider">{t('Speaker Levels')}</h2>
         <button
           onClick={() => post('/channel-volume/reset')}
           className="text-xs text-denon-muted hover:text-denon-red transition-colors"
@@ -81,7 +82,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
       </div>
       <button className="btn-ghost" onClick={()=>capture({...channels})}>Compare with current trims</button>
       <div className="speaker-layout">
-        <div className="col-span-3 uppercase text-xs tracking-widest text-denon-muted">Screen</div>
+        <div className="col-span-3 uppercase text-xs tracking-widest text-denon-muted">{t('Screen')}</div>
         {layout.map((ch,index)=><div key={index}>{channels[ch]!=null &&
           <button title={channelNames[ch]} onClick={()=>document.getElementById('speaker-'+ch)?.focus()}>
             {ch}<br/><strong>{effectiveDb(ch,localLevels[ch]??channels[ch])} dB</strong>
@@ -96,7 +97,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
             <div key={ch}>
               <div className="flex items-center justify-between mb-1">
                 <span className="text-xs text-denon-muted">{name}
-                  <button className="ml-2 underline" disabled={val===50} onClick={()=>handleChange(ch,'50')}>Reset</button>
+                  <button className="ml-2 underline" disabled={val===50} onClick={()=>handleChange(ch,'50')}>{t('Reset')}</button>
                   {snapshot[ch]!=null&&<small> Δ {val-snapshot[ch]} dB</small>}</span>
                 <div className="flex items-center gap-2">
                   {hasCal && (

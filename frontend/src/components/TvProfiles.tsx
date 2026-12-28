@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {createContext, useCallback, useContext, useState, type ReactNode} from 'react'
 import type {ReceiverState} from '../types'
 
@@ -43,8 +44,8 @@ export default function TvProfiles({state,children}:{state:ReceiverState;childre
         {Object.entries(profiles).map(([key,item])=><option key={key} value={key}>{item.name}</option>)}
       </select>
       <button className="btn-ghost" onClick={()=>manage('new')}>+ TV</button>
-      {device&&<button className="btn-ghost" onClick={()=>manage('rename')}>Rename</button>}
-      {device&&id!=='default'&&<button className="btn-danger" onClick={()=>manage('forget')}>Remove</button>}
+      {device&&<button className="btn-ghost" onClick={()=>manage('rename')}>{t('Rename')}</button>}
+      {device&&id!=='default'&&<button className="btn-danger" onClick={()=>manage('forget')}>{t('Remove')}</button>}
     </div>
     {message&&<p role="alert">{message}</p>}
     {device&&<Profile.Provider key={id} value={id}>

@@ -4,15 +4,18 @@ import type { ReceiverState, PostFn } from '../types'
 interface Props {
   state: ReceiverState
   post: PostFn
+  index?:1|2
 }
 
-export default function SubwooferLevel({ state, post }: Props) {
-  const [level, setLevel] = useState(state.subwoofer_level ?? 50)
+export default function SubwooferLevel({ state, post, index=1 }: Props) {
+  const current=index===1?state.subwoofer_level:state.subwoofer2_level
+  const [level, setLevel] = useState(current ?? 50)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    if (state.subwoofer_level != null) setLevel(state.subwoofer_level)
-  }, [state.subwoofer_level])
+    if (current != null) setLevel(current)
+  }, [current])
+  useEffect(()=>()=>{if(debounceRef.current)clearTimeout(debounceRef.current)},[])
 
   const dB = (val: number | null) => {
     if (val == null) return '—'
@@ -25,17 +28,17 @@ export default function SubwooferLevel({ state, post }: Props) {
     const v = parseInt(e.target.value)
     setLevel(v)
     if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => post('/subwoofer-level', { level: v, index: 1 }), 200)
-  }, [post])
+    debounceRef.current = setTimeout(() => post('/subwoofer-level', { level: v, index }), 200)
+  }, [post,index])
 
   return (
     <div className="card p-4">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-medium text-denon-muted">Subwoofer Level</h2>
+        <h2 className="text-sm font-medium text-denon-muted">Subwoofer {index} Level</h2>
         <span className="text-xs tabular-nums text-denon-text">{dB(level)} dB</span>
       </div>
       <input
-        type="range" min={38} max={62} step={1}
+        aria-label={"Subwoofer "+index} type="range" min={38} max={62} step={1}
         value={level} onChange={handleChange}
         className="w-full"
       />

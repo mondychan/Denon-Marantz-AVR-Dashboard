@@ -107,6 +107,7 @@ export interface ReceiverState {
   tone_control?: boolean
   bass?: number
   treble?: number
+  subwoofer2_level?: number
   subwoofer_level?: number
   now_playing?: NowPlaying
   play_state?: 'play' | 'pause' | 'stop'

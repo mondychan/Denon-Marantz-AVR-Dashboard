@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import {lazy,Suspense} from 'react'
@@ -133,7 +134,7 @@ export default function SourceSelector({ state, sendCommand, sources, sourceName
   return (
     <div className="card">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider">Input Source</h2>
+        <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider">{t('Input Source')}</h2>
         {current && (
           <span className="text-xs text-denon-gold font-medium flex items-center gap-1">
             <span className="text-base">{getIcon(current, currentDisplayName)}</span>
@@ -175,7 +176,7 @@ export default function SourceSelector({ state, sendCommand, sources, sourceName
           )
         })}
       </div>
-      <details className="toolbox mt-3"><summary>Customize inputs</summary>
+      <details className="toolbox mt-3"><summary>{t('Customize inputs')}</summary>
         {sourceList.map(s=><div key={s.id} className="flex items-center gap-2">
           <input type="checkbox" aria-label={'Visible '+s.id} checked={!prefs[s.id]?.hidden} onChange={e=>change(s.id,{hidden:!e.target.checked})}/>
           <input className="flex-1 min-w-0" maxLength={32} placeholder={s.name} value={prefs[s.id]?.name||''} onChange={e=>change(s.id,{name:e.target.value})}/>

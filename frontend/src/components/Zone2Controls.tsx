@@ -24,6 +24,7 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
     if (volume != null) setLocalVol(volume)
   }, [volume])
 
+  useEffect(()=>()=>{if(debounceRef.current)clearTimeout(debounceRef.current)},[])
   const handleVolChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const v = parseInt(e.target.value)
     setLocalVol(v)
