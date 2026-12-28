@@ -12,7 +12,7 @@ from fastapi import WebSocket
 from config import settings
 from androidtv.adb_client import AndroidTvAdbClient
 from androidtv.remote_client import AndroidTvRemoteClient
-from denon.const import CHANNEL_NAMES, DEFAULT_SOURCES
+from denon.const import DEFAULT_SOURCES
 from denon.heos_client import HeosClient
 from denon.telnet_client import DenonTelnetClient
 
@@ -26,6 +26,7 @@ class AppState:
         self.telnet: DenonTelnetClient | None = None
         self.heos: HeosClient | None = None
         self.ws_clients: dict[WebSocket, asyncio.Queue] = {}
+        self.input_lock = asyncio.Lock()
         self.sleep_timer = None
         self.sleep_end = None
         self._pending: asyncio.TimerHandle | None = None
@@ -161,6 +162,7 @@ class AppState:
 
     def build_status(self) -> dict[str, Any]:
         """Build status dict from raw telnet state."""
+        from androidtv.registry import registry
         state = self.telnet.state if self.telnet else {}
         src = state.get("source")
         z2src = state.get("z2_source")
@@ -212,6 +214,7 @@ class AppState:
             "receiver_ip": getattr(self.telnet, "host", None),
             "extended": state.get("extended", {}),
             "revision": self.revision,
+            "tv_profiles": registry.snapshot(),
             "android_tv": self.android_tv.build_status(),
             "android_adb": self.android_adb.build_status(),
         }
@@ -232,11 +235,16 @@ class AppState:
                 queue.get_nowait()
             queue.put_nowait(message)
 
-    async def stream(self, ws: WebSocket, queue: asyncio.Queue) -> None:
+    async def stream(self, ws: WebSocket, queue: asyncio.Queue, send_lock=None) -> None:
+        send_lock = send_lock or asyncio.Lock()
         try:
             while True:
                 message = await queue.get()
-                await asyncio.wait_for(ws.send_text(message), timeout=5)
+                from access import role
+                if hasattr(ws,"cookies") and not role(ws):
+                    raise PermissionError()
+                async with send_lock:
+                    await asyncio.wait_for(ws.send_text(message), timeout=5)
         except Exception:
             self.ws_clients.pop(ws, None)
             try:
@@ -254,7 +262,7 @@ class AppState:
         """Background task: poll HEOS for now-playing every 5s, broadcast on change."""
         while True:
             try:
-                await asyncio.sleep(5 if self.ws_clients else 30)
+                await asyncio.sleep(max(5,settings.active_seconds) if self.ws_clients and self.telnet and self.telnet.state.get("power") is not False else settings.idle_seconds)
                 if self.heos and not self.heos.connected:
                     await self.heos.connect()
                     if self.heos.connected:
@@ -288,11 +296,13 @@ class AppState:
 
         await self.broadcast_state()
 
-    async def connect_to_host(self, host: str) -> None:
+    async def connect_to_host(self, host: str, expected=None) -> None:
         """Connect telnet + HEOS for a given host IP."""
         from calibration import fetch_speaker_calibration
 
         async with self._lock:
+            if expected is not None and (expected is not self.telnet or expected.connected):
+                return
             if self._calibration_task:
                 self._calibration_task.cancel()
             self.speaker_calibration = {}

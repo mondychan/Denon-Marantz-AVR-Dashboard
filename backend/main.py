@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import access
+import runtime_settings
+import telemetry
 import json
 import logging
 import os
@@ -18,9 +20,11 @@ from starlette.responses import Response, JSONResponse
 
 from config import settings
 from denon.const import COMMAND_PATTERN
+from denon import info as receiver_info
 from denon.discovery import discover_receivers
 from routes import power, volume, audio, zone2, media, status, androidtv
 from state import app_state
+from androidtv.registry import registry
 
 # ---- Logging ----
 logging.basicConfig(
@@ -46,7 +50,11 @@ async def _auto_discover_and_connect() -> None:
         app_state.discovering = True
         await app_state.broadcast_state()
         try:
-            devices = await discover_receivers(timeout=5.0)
+            from preferences import load_preferences, save_preferences
+            saved=load_preferences().get("receiver_usn")
+            devices = await discover_receivers(timeout=5.0,ssdp_only=bool(saved))
+            if saved:
+                devices=[d for d in devices if d.get("usn")==saved]
             if len(devices) > 1:
                 _LOGGER.warning("Multiple receivers detected. Select a receiver explicitly.")
                 app_state.discovering = False
@@ -60,7 +68,25 @@ async def _auto_discover_and_connect() -> None:
                 _LOGGER.info("Auto-discovered receiver at %s (%s)", host, devices[0].get("model"))
                 app_state.discovering = False
                 await app_state.connect_to_host(host)
-                return  # success — stop retrying
+                identity=devices[0].get("usn")
+                if not identity:
+                    return
+                if not saved:
+                    try:
+                        save_preferences({**load_preferences(),"receiver_usn":identity})
+                    except OSError:
+                        _LOGGER.warning("Unable to persist receiver identity")
+                receiver=app_state.telnet
+                while receiver and app_state.telnet is receiver:
+                    await asyncio.sleep(30)
+                    if receiver.connected:
+                        continue
+                    candidates=await discover_receivers(timeout=5.0,ssdp_only=True)
+                    matches=[d["ip"] for d in candidates if d.get("usn")==identity]
+                    if len(matches)==1 and matches[0]!=receiver.host and not receiver.connected and app_state.telnet is receiver:
+                        await app_state.connect_to_host(matches[0],expected=receiver)
+                        receiver=app_state.telnet
+                return
             else:
                 _LOGGER.warning("Auto-discovery found no receivers — retrying in 30s")
         except Exception as exc:
@@ -78,6 +104,10 @@ async def _monitor_tv(host, saved):
         adb.host, adb.port = saved
     elif host and adb.enabled:
         adb.host = host
+    await _watch_profile(tv, adb)
+
+
+async def _watch_profile(tv, adb):
     await asyncio.gather(_watch_remote(tv), _watch_adb(adb))
 
 
@@ -89,8 +119,8 @@ async def _watch_remote(tv):
                 await asyncio.wait_for(tv.connect(tv.host), 12)
         except Exception as exc:
             _LOGGER.warning("TV unavailable: %s", type(exc).__name__)
-        delay = min(30, delay * 2)
         await asyncio.sleep(min(10, delay) if app_state.ws_clients else delay)
+        delay = min(30, delay * 2 if delay!=8 else 15)
 
 
 async def _watch_adb(adb):
@@ -102,13 +132,13 @@ async def _watch_adb(adb):
                 observed = await adb._get_state()
                 if previous != observed:
                     await app_state.broadcast_state()
-                if observed not in ("device", "unauthorized") and not adb._lock.locked():
+                if observed not in ("device", "unauthorized", "identity_unverified") and not adb._lock.locked():
                     await adb.connect(adb.host, adb.port)
                     await app_state.broadcast_state()
         except Exception as exc:
             _LOGGER.debug("ADB unavailable: %s", type(exc).__name__)
-        delay = min(30, delay * 2)
         await asyncio.sleep(min(10, delay) if app_state.ws_clients else delay)
+        delay = min(30, delay * 2 if delay!=8 else 15)
 
 
 async def _start_receiver(host):
@@ -124,6 +154,7 @@ async def _start_receiver(host):
 async def lifespan(app: FastAPI):
     from preferences import load_preferences
     prefs = load_preferences()
+    runtime_settings.restore(prefs)
     app_state.theme_config = prefs.get("theme", {"base": "gold", "overrides": {}})
 
     # Build source name cache from env config
@@ -145,12 +176,16 @@ async def lifespan(app: FastAPI):
     else:
         bg_task = asyncio.create_task(_start_receiver(host))
     if not settings.demo_mode:
+        registry.load(_watch_profile)
         adb_task = asyncio.create_task(_monitor_tv(
             settings.android_tv_host or app_state.android_tv.load_last_host(),
             app_state.android_adb.load_last_host(),
         ))
 
+    monitor = asyncio.create_task(telemetry.monitor())
     yield
+    monitor.cancel()
+    await asyncio.gather(monitor, return_exceptions=True)
 
     # Graceful shutdown: cancel background tasks
     if bg_task and not bg_task.done():
@@ -165,6 +200,9 @@ async def lifespan(app: FastAPI):
             await adb_task
         except asyncio.CancelledError:
             pass
+    for key in list(registry.devices):
+        if key != "default":
+            await registry.close(key)
     if app_state.sleep_timer:
         app_state.sleep_timer.cancel()
     pending_adb = getattr(app_state.android_adb, "_reconnect_task", None)
@@ -195,7 +233,7 @@ app = FastAPI(
 )
 
 # Security headers
-def trusted_origin(origin: str, host: str, secure: bool) -> bool:
+def trusted_origin(origin: str | None, host: str, secure: bool) -> bool:
     # HTTPS proxies can terminate TLS before the private HTTP hop.
     return (not origin or origin in cors_origins or origin == f"https://{host}"
             or (not secure and origin == f"http://{host}"))
@@ -210,12 +248,17 @@ class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
             if not access.allowed(request):
                 return JSONResponse({"detail": "Sign in as administrator"}, status_code=403)
             expected = request.headers.get("x-device")
-            if expected:
-                actual = (app_state.android_adb.host if request.url.path.startswith("/api/v1/androidtv/adb")
-                          else getattr(app_state.telnet, "host", None))
+            if expected and not request.url.path.startswith("/api/v1/androidtv/"):
+                actual = getattr(app_state.telnet, "host", None)
                 if expected != actual:
                     return JSONResponse({"detail": "Device changed. Refresh first."}, status_code=409)
+        started = time.monotonic()
         response: Response = await call_next(request)
+        if request.url.path.startswith("/api/v1/"):
+            telemetry.observe("http", started)
+            if response.status_code >= 500:
+                route = request.scope.get("route")
+                telemetry.event(f"{getattr(route, 'name', 'api')} · HTTP {response.status_code}")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -227,6 +270,7 @@ class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "img-src 'self' blob: data: http: https:; "
             "style-src 'self' 'unsafe-inline'; "
             "script-src 'self'; "
+            "media-src 'self' blob:; "
             "connect-src 'self' ws: wss:; "
             "frame-ancestors 'none'"
         )
@@ -240,8 +284,8 @@ if cors_origins:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cors_origins,
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "X-Device"],
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type", "X-Device", "X-TV-Profile"],
     )
 
 # ---- Include routers ----
@@ -249,9 +293,11 @@ app.include_router(access.router)
 app.include_router(power.router)
 app.include_router(volume.router)
 app.include_router(audio.router)
+app.include_router(receiver_info.router)
 app.include_router(zone2.router)
 app.include_router(media.router)
 app.include_router(status.router)
+app.include_router(runtime_settings.router)
 app.include_router(androidtv.router)
 
 
@@ -279,10 +325,13 @@ async def websocket_endpoint(ws: WebSocket):
     await ws.accept()
     queue = asyncio.Queue(maxsize=1)
     app_state.ws_clients[ws] = queue
-    pump = asyncio.create_task(app_state.stream(ws, queue))
+    send_lock = asyncio.Lock()
+    pump = asyncio.create_task(app_state.stream(ws, queue, send_lock))
 
-    async def report(error):
-        await asyncio.wait_for(ws.send_json({"event": "command", "error": error}), 2)
+    async def report(error=None):
+        async with send_lock:
+            await asyncio.wait_for(ws.send_json({"event":"command","id":request_id,
+                                               "accepted":error is None,"error":error}),2)
 
     _LOGGER.info("WebSocket client connected (%d total)", len(app_state.ws_clients))
     try:
@@ -299,6 +348,15 @@ async def websocket_endpoint(ws: WebSocket):
                 await ws.close(code=4003)
                 break
 
+            request_id = None
+            try:
+                msg = json.loads(data)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(msg, dict):
+                continue
+            if type(msg.get("id")) is int:
+                request_id = msg["id"]
             # Rate limit: max WS_MSG_RATE_LIMIT messages per second
             now = time.monotonic()
             msg_times = [t for t in msg_times if now - t < 1.0]
@@ -307,22 +365,20 @@ async def websocket_endpoint(ws: WebSocket):
                 continue
             msg_times.append(now)
 
-            try:
-                msg = json.loads(data)
-                if not isinstance(msg, dict):
-                    continue
-                if msg.get("target") and msg["target"] != getattr(app_state.telnet, "host", None):
-                    await report("Receiver changed")
-                    continue
-                cmd = msg.get("command")
-                if access.role(ws) == "control" and (not isinstance(cmd, str) or not re.fullmatch(r"(?:MV|MU|Z2|ZM|PW|SI|MS|CV|PS|SLP|ECO)[A-Z0-9 :?.+/\-]{1,45}", cmd)):
-                    continue
-                if cmd and app_state.telnet:
-                    if isinstance(cmd, str) and _COMMAND_RE.fullmatch(cmd):
-                        if not await app_state.telnet.send(cmd):
-                            await report("Command rejected or receiver offline")
-            except json.JSONDecodeError:
-                pass
+            if msg.get("target") and msg["target"] != getattr(app_state.telnet, "host", None):
+                await report("Receiver changed")
+                continue
+            cmd = msg.get("command")
+            if not isinstance(cmd,str) or not _COMMAND_RE.fullmatch(cmd):
+                await report("Invalid command")
+                continue
+            if access.role(ws) == "control" and not re.fullmatch(r"(?:MV|MU|Z2|Z3|ZM|PW|SI|MS|CV|PS|SLP|ECO)[A-Z0-9 :?.+/\-]{1,45}", cmd):
+                await report("Permission denied")
+                continue
+            if not await app_state.send(cmd):
+                await report("Command rejected or receiver offline")
+            elif request_id is not None:
+                await report()
     except WebSocketDisconnect:
         pass
     except Exception as exc:

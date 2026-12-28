@@ -128,12 +128,10 @@ def _get_local_subnets() -> list[str]:
                 if len(parts) < 8:
                     continue
                 dest_hex = parts[1]
-                mask_hex = parts[7]
                 # Skip default route and loopback
                 if dest_hex == "00000000":
                     continue
                 dest = socket.inet_ntoa(struct.pack("<L", int(dest_hex, 16)))
-                mask = socket.inet_ntoa(struct.pack("<L", int(mask_hex, 16)))
                 # Only include private LAN ranges (skip 172.x Docker bridges)
                 if dest.startswith("192.168.") or dest.startswith("10."):
                     # Extract /24 prefix
@@ -209,7 +207,7 @@ async def _subnet_scan(subnets: list[str], timeout: float = 3.0) -> list[dict[st
     return found
 
 
-async def discover_receivers(timeout: float = 4.0) -> list[dict[str, Any]]:
+async def discover_receivers(timeout: float = 4.0, *, ssdp_only: bool=False) -> list[dict[str, Any]]:
     """
     Discover Denon/Marantz AVR receivers on the local network via SSDP/UPnP.
     Returns list of dicts: {ip, model, telnet_port, heos_available}
@@ -250,14 +248,14 @@ async def discover_receivers(timeout: float = 4.0) -> list[dict[str, Any]]:
     results_list = await asyncio.gather(*tasks, return_exceptions=True)
 
     for results in results_list:
-        if isinstance(results, Exception):
+        if isinstance(results, BaseException):
             continue
         for r in results:
             ip = r["ip"]
             if ip not in seen:
                 seen[ip] = r
 
-    if not seen:
+    if not seen and not ssdp_only:
         _LOGGER.info("SSDP discovery found no devices — trying subnet scan fallback")
         subnets = await asyncio.get_running_loop().run_in_executor(None, _get_local_subnets)
         return await _subnet_scan(subnets, timeout=timeout)
@@ -271,6 +269,7 @@ async def discover_receivers(timeout: float = 4.0) -> list[dict[str, Any]]:
         return {
             "ip": ip,
             "model": model or "Denon/Marantz AVR",
+            "usn": (info.get("usn") or "").split("::")[0],
             "telnet_port": TELNET_PORT if telnet_ok else None,
             "heos_available": heos_ok,
         }
@@ -279,7 +278,7 @@ async def discover_receivers(timeout: float = 4.0) -> list[dict[str, Any]]:
     found = [d for d in enriched if d["telnet_port"] is not None]
 
     # Fallback: subnet scan if SSDP found nothing
-    if not found:
+    if not found and not ssdp_only:
         subnets = await asyncio.get_running_loop().run_in_executor(None, _get_local_subnets)
         found = await _subnet_scan(subnets, timeout=timeout)
 

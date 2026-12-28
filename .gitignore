@@ -17,5 +17,6 @@ dist/
 IP_Protocol_AVR-Xx100.pdf
 *.tsbuildinfo
 
+frontend/quality/schema.json
 frontend/test-results/
 frontend/playwright-report/

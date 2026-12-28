@@ -26,11 +26,14 @@ class Settings(BaseSettings):
     # Include HEOS/network sources (NET, BT, IRADIO, ...) automatically.
     # Set to false if you only want physical inputs.
     heos_sources: bool = True
-    preload_radio: bool = True
+    active_seconds: int = 2
+    idle_seconds: int = 30
+    preload_radio: bool = False
     admin_token: str = ""
     viewer_token: str = ""
     main_limit: float = 98
     zone2_limit: float = 98
+    zone3_limit: float = 98
 
     # UI theme: gold (default), blue, red, green, olive, violet, purple, pink, orange
     theme: str = "gold"

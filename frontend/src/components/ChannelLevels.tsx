@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react'
+import { useEffect, useState, useRef, useCallback } from 'react'
 import type { PostFn } from '../types'
 
 interface Props {
@@ -16,6 +16,10 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
   const [localLevels, setLocalLevels] = useState<Record<string, number>>({})
   const debounceRefs = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
 
+  const [snapshot,capture]=useState<Record<string,number>>({})
+  useEffect(()=>()=>{
+    Object.values(debounceRefs.current).forEach(clearTimeout)
+  },[])
   const entries = Object.entries(channels).sort((a, b) =>
     (CHANNEL_ORDER.indexOf(a[0]) === -1 ? 99 : CHANNEL_ORDER.indexOf(a[0])) -
     (CHANNEL_ORDER.indexOf(b[0]) === -1 ? 99 : CHANNEL_ORDER.indexOf(b[0]))
@@ -52,6 +56,9 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
     return `${t}`
   }
 
+  const rows=['FHL CH FHR','TFL - TFR','FDL - FDR','FL C FR','FWL - FWR','SW - SW2','SL - SR','TML TS TMR','SDL - SDR','SHL - SHR','SBL SB SBR','TRL - TRR','BDL - BDR','RHL - RHR']
+  const layout=rows.map(row=>row.split(' ')).filter(row=>row.some(ch=>channels[ch]!=null)).flat()
+  layout.push(...entries.map(([key])=>key).filter(key=>!layout.includes(key)))
   if (entries.length === 0) {
     return (
       <div className="card">
@@ -72,9 +79,10 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
           Reset All
         </button>
       </div>
+      <button className="btn-ghost" onClick={()=>capture({...channels})}>Compare with current trims</button>
       <div className="speaker-layout">
         <div className="col-span-3 uppercase text-xs tracking-widest text-denon-muted">Screen</div>
-        {['FL','C','FR','SL','SW','SR','SBL','SW2','SBR'].map(ch=><div key={ch}>{channels[ch]!=null &&
+        {layout.map((ch,index)=><div key={index}>{channels[ch]!=null &&
           <button title={channelNames[ch]} onClick={()=>document.getElementById('speaker-'+ch)?.focus()}>
             {ch}<br/><strong>{effectiveDb(ch,localLevels[ch]??channels[ch])} dB</strong>
           </button>}</div>)}
@@ -83,15 +91,17 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
         {entries.map(([ch, serverVal]) => {
           const val = localLevels[ch] ?? serverVal
           const name = channelNames[ch] ?? ch
-          const hasCal = calibration?.[ch] != null && calibration[ch] !== 0
+          const hasCal = calibration?.[ch] != null
           return (
             <div key={ch}>
               <div className="flex items-center justify-between mb-1">
-                <span className="text-xs text-denon-muted">{name}</span>
+                <span className="text-xs text-denon-muted">{name}
+                  <button className="ml-2 underline" disabled={val===50} onClick={()=>handleChange(ch,'50')}>Reset</button>
+                  {snapshot[ch]!=null&&<small> Δ {val-snapshot[ch]} dB</small>}</span>
                 <div className="flex items-center gap-2">
                   {hasCal && (
                     <span className="text-[10px] text-denon-muted/50" title={`Trim: ${trimOnly(val)} dB`}>
-                      trim {trimOnly(val)}
+                      cal {calibration?.[ch]} · trim {trimOnly(val)}
                     </span>
                   )}
                   <span className="text-xs tabular-nums text-denon-text font-semibold w-16 text-right">

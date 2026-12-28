@@ -1,6 +1,8 @@
 import {useEffect,useState} from 'react'
 
-const allowed=/^(tvProfiles|startTab|haptics|repeatSpeed|audio:[\da-f.:]+|controlMode:[\da-f.:]+|inputs:[\da-f.:]+:(main|zone2)|radioStars:[\da-f.:]+|recentApps:[\da-f.:]+)$/
+const allowed=/^(tvKeys:[\da-f.:]+|startTab|haptics|repeatSpeed|audio:[\da-f.:]+|controlMode:[\da-f.:]+|inputs:[\da-f.:]+:(main|zone2)|radioStars:[\da-f.:]+|recentApps:[\da-f.:]+)$/
+import SystemControls from './SystemControls'
+import Performance from './Performance'
 export default function DashboardSettings(){
   const [metrics,setMetrics]=useState<Record<string,string|number|boolean>>({})
   const [error,setError]=useState('')
@@ -55,6 +57,8 @@ export default function DashboardSettings(){
           <option value="1.5">Slow</option><option value="1">Normal</option><option value="0.75">Fast</option></select></label>
         <label><input type="checkbox" defaultChecked={localStorage.haptics!=='off'} onChange={e=>localStorage.haptics=e.target.checked?'on':'off'}/> Haptics</label>
       </div>
+      {session.role==="admin"&&<SystemControls protectedMode={session.protected}/>}
+      <Performance/>
       <div className="grid grid-cols-2 gap-2">{Object.entries(metrics).map(([key,v])=><div key={key}><span className="text-denon-muted">{key.replace(/_/g,' ')}</span> <b>{key==='revision'?String(v).slice(0,8):String(v)}</b></div>)}</div>
       <div className="flex flex-wrap gap-2">
         <button onClick={refresh}>Refresh</button><button onClick={backup}>Export local settings</button>

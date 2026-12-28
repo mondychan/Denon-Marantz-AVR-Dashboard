@@ -1,6 +1,19 @@
 import { useState } from 'react'
 import type {ReceiverState,PostFn} from '../types'
 
+type Fields=Record<string,string>
+interface Details {
+  host:string
+  unavailable:string[]
+  signal?:Record<string,Fields>
+  names?:string[]
+  distances?:Fields
+  sizes?:Fields
+  crossovers?:Fields
+  delay?:Fields
+  preset?:string
+  audyssey?:Fields
+}
 type AudioProfile = Pick<ReceiverState,'dynamic_eq'|'dynamic_volume'|'multeq'|'subwoofer_level'>
 export default function ReceiverTools({state,post}:{state:ReceiverState;post:PostFn}) {
   const storage='audio:'+state.receiver_ip
@@ -39,6 +52,20 @@ export default function ReceiverTools({state,post}:{state:ReceiverState;post:Pos
     const result=await post('/command',{command})
     setStatus(result.ok?'Sent · '+command:'Command failed')
   }
+  const [info,setInfo]=useState<Details>()
+  async function load(toggle=false) {
+    setBusy(true)
+    setStatus('Reading receiver…')
+    try {
+      if(toggle&&!(await post('/receiver/lip-sync',{enabled:info?.delay?.AutoLipSync==='2'})).ok)throw Error('Lip Sync not confirmed')
+      const response=await fetch('/api/v1/receiver/info?refresh=true')
+      if(!response.ok)throw Error('Information unavailable')
+      const data:Details=await response.json()
+      if(data.host!==state.receiver_ip)throw Error('Receiver changed')
+      setInfo(data)
+      setStatus(data.unavailable.length?'Unavailable · '+data.unavailable.join(', '):'')
+    } catch(error){setStatus(String(error))}finally{setBusy(false)}
+  }
   const extended=state.extended||{}
   return <section className="card toolbox lg:col-span-2">
     <strong>Receiver · {state.receiver_ip}</strong>
@@ -54,11 +81,22 @@ export default function ReceiverTools({state,post}:{state:ReceiverState;post:Pos
       {Object.entries(profiles).map(([key,data])=><div key={key} className="flex justify-between gap-2"><button disabled={busy||!state.power} onClick={()=>apply(data)}>{key}</button><button onClick={()=>confirm('Forget '+key+'?')&&save(key,true)}>Forget</button></div>)}
       <p className="text-denon-muted">MultEQ, Dynamic EQ, Dynamic Volume and sub level only. Master volume stays unchanged.</p>
     </details>
+    <details><summary>Signal, HDMI &amp; speaker configuration</summary>
+      <button disabled={busy} onClick={()=>load()}>Read receiver</button>
+      {info&&<>
+        {info.preset&&<p>Speaker preset {info.preset}</p>}
+        {Object.entries({...info.signal,Distances:info.distances,Speakers:info.sizes,Crossovers:info.crossovers,Delay:info.delay,Audyssey:info.audyssey}).map(([group,items])=>
+          items&&Object.keys(items).length>0&&<div key={group}><strong>{group}</strong>
+          {Object.entries(items).map(([field,text])=><p className="break-words" key={field}>{field} · {text}</p>)}</div>)}
+        {['1','2'].includes(info.delay?.AutoLipSync||'')&&<button disabled={busy||!state.power} onClick={()=>load(true)}>
+          {info.delay?.AutoLipSync==='1'?'Disable':'Enable'} Auto Lip Sync</button>}
+      </>}
+    </details>
     <details><summary>Receiver options</summary>
       <p>Quick Select can recall the receiver’s stored volume and source.</p>
-      <div className="flex flex-wrap gap-2">{[1,2,3,4].map(n=><button key={n} disabled={!state.power} onClick={()=>confirm('Recall Quick Select '+n+' on '+state.receiver_ip+' including volume?')&&command('MSQUICK'+n)}>QS {n}</button>)}</div>
+      <div className="flex flex-wrap gap-2">{[1,2,3,4].map(n=><button key={n} disabled={!state.power} onClick={()=>confirm('Recall Quick Select '+n+' on '+state.receiver_ip+' including volume?')&&command('MSQUICK'+n)}>{info?.names?.[n-1]||'QS '+n}</button>)}</div>
       {state.ref_level_offset!=null&&<label>Reference offset <select value={state.ref_level_offset} onChange={e=>command('PSREFLEV '+e.target.value.padStart(2,'0'))}>{[0,5,10,15].map(n=><option key={n} value={n}>{n} dB</option>)}</select></label>}
-      {Object.entries(extended).map(([key,value])=><div key={key}>
+      {Object.entries(extended).filter(([key])=>!key.startsWith('Zone 3')).map(([key,value])=><div key={key}>
         <strong>{key} · {value}</strong>
         {['PSCINEMA EQ','PSLFC','PSDEH','SPPR'].includes(key) && (key==='SPPR'||['ON','OFF'].includes(value))&&
           (key==='SPPR'?['1','2']:['ON','OFF']).map(v=><button key={v} onClick={()=>command(key+' '+v)}>{v}</button>)}

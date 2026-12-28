@@ -1,0 +1,20 @@
+name: Weekly dependency audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '21 6 * * 1'
+permissions:
+  contents: read
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit -r backend/requirements.txt --no-deps --disable-pip
+      - if: always()
+        working-directory: frontend
+        run: npm audit && npm audit --prefix quality

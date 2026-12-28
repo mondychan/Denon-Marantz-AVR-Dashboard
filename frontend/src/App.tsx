@@ -4,6 +4,7 @@ import { applyThemeConfig } from './theme'
 import { useWebSocket } from './hooks/useWebSocket'
 import ReceiverSetup from './components/ReceiverSetup'
 import { lazy, Suspense } from 'react'
+import TvProfiles from './components/TvProfiles'
 import DashboardSettings from './components/DashboardSettings'
 const AndroidTvRemote = lazy(()=>import('./components/AndroidTvRemote'))
 const ReceiverTools = lazy(()=>import('./components/ReceiverTools'))
@@ -19,6 +20,7 @@ import ChannelLevels from './components/ChannelLevels'
 import ToneControls from './components/ToneControls'
 import SubwooferLevel from './components/SubwooferLevel'
 import AudioSettings from './components/AudioSettings'
+import Zone3 from './components/Zone3'
 import Zone2Controls from './components/Zone2Controls'
 import ThemeModal from './components/ThemeModal'
 import { fadeInUp, FAST, SPIN } from './variants'
@@ -75,6 +77,7 @@ export default function App() {
   const { info, refreshDevice } = useDeviceInfo()
   useEffect(()=>{ if(state?.connected) refreshDevice() },[state?.connected,state?.receiver_ip])
   const { post } = useApi(state?.receiver_ip)
+  const [third,setThird]=useState(false)
   const [zone, setZone] = useState<ZoneTab>(localStorage.startTab==='androidtv'?'androidtv':localStorage.startTab==='zone2'?'zone2':'main')
   const [activeSection, setActiveSection] = useState<Section>('controls')
   const [themeModalOpen, setThemeModalOpen] = useState(false)
@@ -132,14 +135,14 @@ export default function App() {
     <div className={`mx-auto px-4 app-container min-h-screen transition-all duration-300 ${
       zone === 'androidtv' ? 'max-w-5xl' : 'max-w-2xl'
     }`}>
-      <MemoStatusBar
+      {zone!=='androidtv' && <MemoStatusBar
         deviceName={deviceName}
         state={state}
         wsConnected={wsConnected}
         receiverIp={info?.receiver_ip}
         onOpenThemeModal={() => setThemeModalOpen(true)}
         activeZone={zone}
-      />
+      />}
 
       {zone!=='androidtv'&&<DashboardSettings/>}
       {/* Zone selector — hidden on mobile (bottom nav takes over) */}
@@ -171,7 +174,7 @@ export default function App() {
         >
           <span className="flex items-center justify-center gap-2">
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
-            {z2Name}
+            {state.extended?.['Zone 3 power']?'Zones 2 / 3':z2Name}
           </span>
         </motion.button>
         <motion.button
@@ -306,14 +309,19 @@ export default function App() {
                 onOpenThemeModal={() => setThemeModalOpen(true)}
               />
             ) : (
-              <Zone2Controls
+              <>
+              {(third||state.extended?.['Zone 3 power'])&&<div className="toolbox flex gap-2 mb-3">
+                <button disabled={!third} onClick={()=>setThird(false)}>{z2Name}</button>
+                <button disabled={third} onClick={()=>setThird(true)}>Zone 3</button>
+              </div>}
+              {third?<Zone3 state={state} sources={configuredSources} send={sendCommand}/>:<Zone2Controls
                 state={state}
                 sendCommand={sendCommand}
                 post={post}
                 sources={configuredSources}
                 sourceNameMap={sourceNameMap}
                 zoneName={z2Name}
-              />
+              />}</>
             )}
           </motion.div>
         )}
@@ -327,11 +335,11 @@ export default function App() {
             exit="exit"
             transition={FAST}
           >
-            <Suspense fallback={<p>Loading TV…</p>}><MemoAndroidTvRemote key={(state.android_tv?.host || "") + (state.android_adb?.host || "")}
+            <Suspense fallback={<p>Loading TV…</p>}><TvProfiles state={state}>{state=><><MemoStatusBar deviceName={deviceName} state={state} wsConnected={wsConnected} onOpenThemeModal={()=>setThemeModalOpen(true)} activeZone={zone}/><MemoAndroidTvRemote key={(state.android_tv?.host || "") + (state.android_adb?.host || "")}
               state={state}
               activeAndroidPanel={activeAndroidPanel}
               setActiveAndroidPanel={setActiveAndroidPanel}
-            /></Suspense>
+            /></>}</TvProfiles></Suspense>
             <div className="mt-4"><DashboardSettings/></div>
           </motion.div>
         )}
@@ -355,7 +363,7 @@ export default function App() {
         <NavTab
           onClick={() => setZone('zone2')}
           active={zone === 'zone2'}
-          label={z2Name}
+          label={state.extended?.['Zone 3 power']?'Zones 2 / 3':z2Name}
           icon={
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
               <path d="M3 18v-6a9 9 0 0 1 18 0v6"/>

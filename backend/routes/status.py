@@ -5,6 +5,7 @@ import ipaddress
 import logging
 import os
 import time
+import telemetry
 
 from fastapi import APIRouter, HTTPException
 
@@ -72,6 +73,9 @@ async def connect_to_receiver(req: CommandRequest):
 
     try:
         await app_state.connect_to_host(ip)
+        prefs = load_preferences()
+        if prefs.pop("receiver_usn",None):
+            save_preferences(prefs)
     except Exception as exc:
         _LOGGER.error("Connection failed to %s: %s", ip, exc)
         raise HTTPException(502, "Could not connect to receiver")
@@ -228,3 +232,8 @@ async def metrics():
         "main_limit": settings.main_limit,
         "zone2_limit": settings.zone2_limit,
     }
+
+
+@router.get("/metrics/history")
+async def history():
+    return telemetry.report()

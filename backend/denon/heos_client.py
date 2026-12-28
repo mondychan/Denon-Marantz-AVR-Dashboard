@@ -4,6 +4,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+import telemetry
 from typing import Any
 
 _LOGGER = logging.getLogger("denon.heos_client")
@@ -67,6 +69,7 @@ class HeosClient:
                 if not self._writer:
                     return None
             try:
+                start = time.monotonic()
                 url = f"heos://{cmd}"
                 if params:
                     url += f"?{params}"
@@ -74,6 +77,8 @@ class HeosClient:
                 await asyncio.wait_for(self._writer.drain(), timeout=3)
 
                 for _ in range(5):
+                    if not self._reader:
+                        raise ConnectionError("HEOS disconnected")
                     line = await asyncio.wait_for(self._reader.readline(), timeout=5)
                     data = json.loads(line.decode().strip())
                     reply = data.get("heos", {})
@@ -81,6 +86,7 @@ class HeosClient:
                         break
                 else:
                     raise RuntimeError("No matching HEOS reply")
+                telemetry.observe("heos",start)
                 _LOGGER.debug("HEOS RX: %s", data)
                 return data
             except Exception as exc:
@@ -176,6 +182,8 @@ class HeosClient:
                 resp = None
                 debug_lines = []
                 for attempt in range(5):
+                    if not self._reader:
+                        raise ConnectionError("HEOS disconnected")
                     line = await asyncio.wait_for(self._reader.readline(), timeout=8)
                     data = json.loads(line.decode().strip())
                     _LOGGER.debug("HEOS RX [%d]: %s", attempt, data)

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import random
+import time
+import telemetry
 import logging
 import re
 from typing import Any, Callable, Coroutine
@@ -11,18 +13,13 @@ from .const import (
     CHANNEL_NAMES,
     COMMAND_INTERVAL,
     COMMAND_PATTERN,
-    CV_0DB,
     DEFAULT_TELNET_PORT,
     KNOWN_MODE_COMMANDS,
     QUERY_COMMANDS,
     SURROUND_CATEGORIES,
-    SWL_0DB,
     TELNET_HEARTBEAT_INTERVAL,
-    TELNET_FEEDBACK_POLL_INTERVAL,
     TELNET_MAX_RECONNECT,
     TELNET_TIMEOUT,
-    TONE_0DB,
-    VOLUME_0DB,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -52,6 +49,7 @@ class DenonTelnetClient:
         self._shutting_down = False
         self._reconnecting = False
         self._send_lock = asyncio.Lock()
+        self._generation = 0
         self.has_clients = lambda: True
         self.reconnects = 0
 
@@ -112,6 +110,7 @@ class DenonTelnetClient:
             _LOGGER.info("Connecting to %s:%s", self.host, self.port)
             fut = asyncio.open_connection(self.host, self.port)
             self._reader, self._writer = await asyncio.wait_for(fut, timeout=TELNET_TIMEOUT)
+            self._generation += 1
             self._connected = True
             _LOGGER.info("Connected to Denon AVR at %s:%s", self.host, self.port)
 
@@ -157,12 +156,15 @@ class DenonTelnetClient:
             return False
             
         from config import settings
-        volume = re.fullmatch(r"(MV|Z2)(UP|[0-9]{2}5?)", command)
+        volume = re.fullmatch(r"(MV|Z2|Z3)(UP|[0-9]{2}5?)", command)
         if volume:
             main = volume[1] == "MV"
-            limit = settings.main_limit if main else settings.zone2_limit
+            limit = settings.main_limit if main else settings.zone2_limit if volume[1]=="Z2" else settings.zone3_limit
             value = volume[2]
             current = self.state.get("volume" if main else "z2_volume")
+            if volume[1]=="Z3":
+                raw=self.state.get("extended",{}).get("Zone 3 volume")
+                current=float(raw) if raw else None
             if value == "UP":
                 if limit < 98 and (current is None or current + (0.5 if main else 1) > limit):
                     return False
@@ -171,13 +173,19 @@ class DenonTelnetClient:
         if not self._connected or not self._writer:
             _LOGGER.warning("Not connected, cannot send: %s", command)
             return False
+        epoch = self._generation
+        started = time.monotonic()
         try:
             async with self._send_lock:
+                if epoch != self._generation or time.monotonic() - started > 1:
+                    telemetry.event("AVR · expired command")
+                    return False
                 if not self._connected or not self._writer:
                     _LOGGER.warning("Not connected, cannot send: %s", command)
                     return False
                 self._writer.write(f"{command}\r".encode())
                 await asyncio.wait_for(self._writer.drain(), 3)
+                telemetry.observe("telnet_dispatch",started)
                 await asyncio.sleep(COMMAND_INTERVAL)
             return True
         except Exception as exc:
@@ -247,10 +255,11 @@ class DenonTelnetClient:
 
     async def _feedback_poll(self) -> None:
         """Poll fast-changing controls that some receivers do not push unsolicited."""
+        from config import settings
         cmds = ("MV?", "MU?")
         while self._connected:
             try:
-                await asyncio.sleep(TELNET_FEEDBACK_POLL_INTERVAL if self.has_clients() and self.state.get("power") is not False else 30)
+                await asyncio.sleep(settings.active_seconds if self.has_clients() and self.state.get("power") is not False else settings.idle_seconds)
                 if not self._connected:
                     return
                 for cmd in cmds:
@@ -285,11 +294,12 @@ class DenonTelnetClient:
                 attempt += 1
                 _LOGGER.info("Reconnect attempt %d to %s", attempt, self.host)
                 try:
-                    await asyncio.sleep(min(30, 2 ** min(attempt - 1, 5)) * random.uniform(0.9, 1.1))
+                    await asyncio.sleep(min(30, (1,2,4,8,15,30)[min(attempt-1,5)] * random.uniform(0.9, 1.1)))
                     await self.connect()
                     if not self._connected:
                         continue
                     self.reconnects += 1
+                    telemetry.event("AVR · reconnected")
                     _LOGGER.info("Reconnected to %s", self.host)
                     return
                 except Exception as exc:
@@ -304,12 +314,29 @@ class DenonTelnetClient:
 
     async def _parse(self, line: str) -> None:
         changed = False
-        option = re.fullmatch(r"(PSDELAY|PSCINEMA EQ|PSLFC|PSDEH|SPPR|Z3) *(ON|OFF|[0-9]{1,3}|LOW|MID|HIGH)", line)
+        if line.startswith("Z3") and not line.endswith("?"):
+            part = line[2:].strip()
+            options = self.state.setdefault("extended", {})
+            if part in ("ON","OFF"):
+                key, value = "Zone 3 power", part
+            elif part in ("MUON","MUOFF"):
+                key, value = "Zone 3 mute", part[2:]
+            elif part.startswith("SLP"):
+                key, value = "Zone 3 sleep", part[3:]
+            elif part.isdigit():
+                key, value = "Zone 3 volume", str(self._parse_volume(part)).removesuffix(".0")
+            elif part and part not in ("MU","SLP"):
+                key, value = "Zone 3 source", part
+            else:
+                return
+            if options.get(key) != value:
+                options[key] = value
+                await self._notify()
+            return
+        option = re.fullmatch(r"(PSDELAY|PSCINEMA EQ|PSLFC|PSDEH|SPPR|PSLFCAMT|VSMONI|MSQUICK) *(ON|OFF|[0-9]{1,3}|LOW|MID|HIGH|AUTO|MED)", line)
         if option:
             key, value = option.groups()
             options = self.state.setdefault("extended", {})
-            if key == "Z3":
-                key = "Zone 3 power" if value in ("ON", "OFF") else "Zone 3 volume"
             if options.get(key) != value:
                 options[key] = value
                 await self._notify()

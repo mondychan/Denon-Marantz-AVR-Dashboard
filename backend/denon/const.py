@@ -186,5 +186,5 @@ QUERY_COMMANDS = [
     "PSMULTEQ: ?", "PSDYNEQ ?", "PSDYNVOL ?",
     "PSREFLEV ?",
     "Z2?", "Z2MU?",
-    "SLP?", "ECO?", "PSDELAY ?", "PSCINEMA EQ ?", "PSLFC ?", "SPPR ?", "PSDEH ?", "Z3?",
+    "SLP?", "ECO?", "PSDELAY ?", "PSCINEMA EQ ?", "PSLFC ?", "SPPR ?", "PSDEH ?", "Z3?", "Z3MU?", "Z3SLP?", "PSSWL2 ?", "PSLFCAMT ?", "VSMONI ?", "MSQUICK ?",
 ]

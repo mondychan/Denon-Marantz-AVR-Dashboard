@@ -23,7 +23,7 @@ async def discover_android_tvs(timeout: float = 4.0) -> list[dict[str, Any]]:
         if not info:
             return
         properties = {
-            key.decode("utf-8", errors="ignore"): value.decode("utf-8", errors="ignore")
+            key.decode("utf-8", errors="ignore"): (value or b"").decode("utf-8", errors="ignore")
             for key, value in (info.properties or {}).items()
         }
         for address in info.parsed_scoped_addresses():

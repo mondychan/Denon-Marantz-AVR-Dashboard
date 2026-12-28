@@ -5,13 +5,13 @@ import asyncio
 import json
 import logging
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Coroutine, Callable
 
 from androidtvremote2 import AndroidTVRemote, CannotConnect, ConnectionClosed, InvalidAuth
 
 _LOGGER = logging.getLogger(__name__)
 
-NotifyCallback = Callable[[], Awaitable[None]]
+NotifyCallback = Callable[[], Coroutine[Any,Any,None]]
 
 
 class AndroidTvRemoteClient:

@@ -9,6 +9,7 @@ import os
 import re
 import time
 import shlex
+import telemetry
 from pathlib import Path
 from typing import Any
 
@@ -51,6 +52,9 @@ class AndroidTvAdbClient:
         self._frame = None
         self._frame_time = 0.0
         self._observed = None
+        self.identity_file = self.storage_dir / "identity.txt"
+        self._identity_lock = asyncio.Lock()
+        self._apps_cache = None
         self._details = {}
         self._diagnostics = {}
         self._last_diag = 0.0
@@ -89,6 +93,7 @@ class AndroidTvAdbClient:
             self.port = port
             self.serial = serial
             self._observed = None
+            self._apps_cache = None
             self._details = {}
             self._frame = None
             self._last_diag = 0.0
@@ -239,8 +244,12 @@ class AndroidTvAdbClient:
         package, activity = self._split_component(component)
         return {"package": package, "activity": activity, "name": self._display_name(package)}
 
-    async def list_apps(self) -> list[dict[str, Any]]:
+    async def list_apps(self, refresh=False) -> list[dict[str, Any]]:
         self._require_connected()
+        if self._apps_cache and not refresh:
+            expiry, cached = self._apps_cache
+            if time.monotonic() < expiry:
+                return cached
         output = await self._shell(
             "cmd",
             "package",
@@ -270,7 +279,14 @@ class AndroidTvAdbClient:
                 "name": self._display_name(package),
                 "favorite": package in favorites,
             }
+        disabled=await self._safe_status_part(self._shell("pm","list","packages","-3","-d","--user","0"),"")
+        for line in disabled.splitlines():
+            package=line.removeprefix("package:").strip()
+            if _PACKAGE_RE.fullmatch(package):
+                apps[package]={"package":package,"activity":None,"disabled":True,
+                               "name":self._display_name(package),"favorite":package in favorites}
         result = sorted(apps.values(), key=lambda item: (not item["favorite"], item["name"].lower()))
+        self._apps_cache = (time.monotonic() + 180, result)
         return result
 
     async def launch_app(self, package: str, activity: str | None = None) -> dict[str, Any]:
@@ -308,10 +324,40 @@ class AndroidTvAdbClient:
         await self._shell("am", "force-stop", package)
         return {"ok": True}
 
-    async def uninstall_app(self, package: str) -> dict[str, Any]:
+    async def _check_manageable(self,package):
         self._require_connected()
         self._validate_package(package)
-        await self._shell("pm", "uninstall", package)
+        installed=await self._shell("pm","list","packages","-3","--user","0")
+        if "package:"+package not in installed.splitlines() or package.startswith(("com.google.android.tv.remote","io.github.wingedpanther.cleanmytv")):
+            raise AdbError("Only downloaded, non-essential apps can be changed")
+        launchers=await self._shell("cmd","package","query-activities","--brief","-a",
+                                    "android.intent.action.MAIN","-c","android.intent.category.HOME")
+        if "/" not in launchers or package+"/" in launchers:
+            raise AdbError("Home apps are protected or could not be verified")
+
+    async def change_enabled(self,package,enabled):
+        async with self._lock:
+            self._validate_package(package)
+            if not enabled:
+                await self._check_manageable(package)
+            else:
+                disabled=await self._shell("pm","list","packages","-3","-d","--user","0")
+                if "package:"+package not in disabled.splitlines():
+                    raise AdbError("Not a disabled downloaded app")
+            action="enable" if enabled else "disable-user"
+            result=await self._shell("pm",action,"--user","0",package)
+            self._apps_cache=None
+            if ("new state: enabled" if enabled else "new state: disabled-user") not in result:
+                raise AdbError("TV did not confirm the change")
+            return {"ok":True}
+
+    async def uninstall_app(self, package: str) -> dict[str, Any]:
+        self._apps_cache = None
+        self._require_connected()
+        self._validate_package(package)
+        await self._check_manageable(package)
+        if "Success" not in await self._shell("pm", "uninstall", "--user","0",package):
+            raise AdbError("Removal not confirmed")
         return {"ok": True}
 
     async def set_favorite(self, package: str, favorite: bool) -> dict[str, Any]:
@@ -321,6 +367,7 @@ class AndroidTvAdbClient:
             favorites.add(package)
         else:
             favorites.discard(package)
+        self._apps_cache = None
         self._save_favorites(favorites)
         return {"ok": True, "package": package, "favorite": favorite}
 
@@ -387,9 +434,33 @@ class AndroidTvAdbClient:
             quality=quality,
         )
 
+    async def verify_identity(self, serial: str | None) -> bool:
+        async with self._identity_lock:
+            if not serial or self.serial != serial:
+                return False
+            try:
+                value = (await self._adb("-s", serial, "shell", "settings", "get",
+                                         "secure", "android_id", timeout=4)).strip()
+                if not re.fullmatch("[0-9a-fA-F]{8,32}", value) or self.serial != serial:
+                    return False
+                if self.identity_file.exists():
+                    return self.identity_file.read_text().strip() == value
+                self.storage_dir.mkdir(parents=True, exist_ok=True)
+                tmp = self.identity_file.with_suffix(".tmp")
+                tmp.write_text(value)
+                tmp.replace(self.identity_file)
+                return True
+            except (OSError, AdbError):
+                return False
+
     async def _get_state(self) -> str | None:
         serial = self.serial
         result = await self._probe()
+        if self.serial != serial:
+            return None
+        if result == "device" and not await self.verify_identity(serial):
+            result = "identity_unverified"
+            self.last_error = "TV identity changed or unavailable. Check the device."
         if self.serial != serial:
             return None
         self._observed = result
@@ -400,6 +471,9 @@ class AndroidTvAdbClient:
         async with self._lock:
             if not host or self.host != host or self.serial != f"{host}:{self.port}":
                 raise AdbError("Wrong ADB target")
+            if not await self.verify_identity(self.serial):
+                self._observed = "identity_unverified"
+                raise AdbError("TV identity unavailable or changed")
             if time.monotonic() - self._last_check > 2 or self._observed != "device":
                 if await self._get_state() != "device":
                     raise AdbError("ADB not connected or unauthorized")
@@ -467,6 +541,7 @@ class AndroidTvAdbClient:
     async def _adb_bytes(self, *args: str, timeout: float = 8) -> bytes:
         self._require_enabled()
         self.operations += 1
+        started = time.monotonic()
         env = self.environment()
         try:
             proc = await asyncio.create_subprocess_exec(
@@ -495,6 +570,7 @@ class AndroidTvAdbClient:
             message = stderr.decode(errors="replace").strip() or stdout.decode(errors="replace").strip()
             self.last_error = message or f"ADB exited with {proc.returncode}"
             raise AdbError(self.last_error)
+        telemetry.observe("adb",started)
         return stdout
 
     def _serial(self) -> str:
@@ -623,7 +699,9 @@ class AndroidTvAdbClient:
         if image_format not in {"png", "jpeg", "webp"}:
             raise ValueError("Unsupported screenshot format")
         quality = max(30, min(int(quality), 95))
-        with Image.open(io.BytesIO(data)) as image:
+        with Image.open(io.BytesIO(data),formats=["PNG"]) as image:
+            if image.width*image.height > 16777216:
+                raise ValueError("Screenshot too large")
             image.load()
             if max_width and image.width > max_width:
                 ratio = max_width / image.width

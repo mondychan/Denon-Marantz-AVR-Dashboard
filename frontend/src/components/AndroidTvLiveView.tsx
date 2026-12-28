@@ -1,3 +1,4 @@
+import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useRef, useState } from 'react'
 
 export interface ScreenshotPreset {
@@ -83,6 +84,7 @@ export default function AndroidTvLiveView({
 }: AndroidTvLiveViewProps) {
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
   const [live, setLive] = useState(defaultLive)
+  const tvFetch=useTvFetch()
   const [quality, setQuality] = useState<'low' | 'medium' | 'full'>(defaultQuality as 'low' | 'medium' | 'full')
   const [interval, setIntervalPreset] = useState<'fast' | 'balanced' | 'slow'>(defaultInterval as 'fast' | 'balanced' | 'slow')
   const [busy, setBusy] = useState(false)
@@ -159,7 +161,7 @@ export default function AndroidTvLiveView({
       })
       if (qualityPreset.maxWidth) params.set('max_width', String(qualityPreset.maxWidth))
       controller.current=new AbortController()
-      const res = await fetch(`/api/v1/androidtv/adb/screenshot?${params.toString()}`, {signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(18000)])})
+      const res = await tvFetch(`/api/v1/androidtv/adb/screenshot?${params.toString()}`, {signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(18000)])})
       if (!res.ok) {
         const message = await res.text().catch(() => res.statusText)
         throw new Error(message || `HTTP ${res.status}`)
@@ -190,7 +192,7 @@ export default function AndroidTvLiveView({
       ok = res instanceof Promise ? await res : Boolean(res)
     } else {
       try {
-        const res = await fetch('/api/v1/androidtv/key', {
+        const res = await tvFetch('/api/v1/androidtv/key', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ key: key[0] }),

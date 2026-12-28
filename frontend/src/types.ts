@@ -83,6 +83,7 @@ export interface AndroidAdbState {
 }
 
 export interface ReceiverState {
+  tv_profiles?: Record<string,{name:string;android_tv?:AndroidTvState;android_adb?:AndroidAdbState}>
   receiver_ip?: string
   sound_decoder?: string
   extended?: Record<string,string>

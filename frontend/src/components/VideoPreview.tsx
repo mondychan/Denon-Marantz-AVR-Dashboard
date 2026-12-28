@@ -1,6 +1,9 @@
+import {useTvFetch} from './TvProfiles'
 import { useState, useRef, useEffect } from 'react'
 
 export default function VideoPreview({host}:{host:string}) {
+  const tvFetch=useTvFetch()
+  const [height,setHeight]=useState("540")
   const [playing,setPlaying]=useState(false)
   const [status,setStatus]=useState('')
   const video=useRef<HTMLVideoElement>(null)
@@ -20,7 +23,7 @@ export default function VideoPreview({host}:{host:string}) {
         if(abort.signal.aborted)return
         const stream=new JMuxer({node,mode:'video',flushingTime:100,maxDelay:600,readFpsFromTrack:true,fps:30})
         muxer=stream
-        const r=await fetch('/api/v1/androidtv/adb/video?target='+encodeURIComponent(host),{signal:abort.signal,cache:'no-store'})
+        const r=await tvFetch('/api/v1/androidtv/adb/video?target='+encodeURIComponent(host)+'&height='+height,{signal:abort.signal,cache:'no-store'})
         if(!r.ok||!r.body)throw Error('Preview unavailable')
         const reader=r.body.getReader()
         while(!abort.signal.aborted){
@@ -34,8 +37,11 @@ export default function VideoPreview({host}:{host:string}) {
     }
     void run()
     return ()=>{clearTimeout(timeout);document.removeEventListener('visibilitychange',stop);abort.abort();muxer?.destroy()}
-  },[host,playing])
+  },[host,playing,height,tvFetch])
   return <section className="toolbox">
+    <select aria-label="Video resolution" disabled={playing} value={height} onChange={e=>setHeight(e.target.value)}>
+      {['360','540','720'].map(h=><option key={h} value={h}>{h}p</option>)}
+    </select>
     <button onClick={()=>{setStatus('');setPlaying(!playing)}}>{playing?'Stop video':'H.264 preview · 2 min'}</button>
     <p className="text-denon-muted">{status||'Experimental · requires screenrecord on Android TV'}</p>
     {playing&&<video className="w-full aspect-video rounded-xl" ref={video} autoPlay muted playsInline controls/>}

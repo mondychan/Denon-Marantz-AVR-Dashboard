@@ -1,3 +1,5 @@
+import CustomKeys from "./CustomKeys"
+import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import AndroidTvAdbPanel from './AndroidTvAdbPanel'
@@ -195,6 +197,7 @@ interface Props {
 }
 
 export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAndroidPanel }: Props) {
+  const tvFetch=useTvFetch()
   const [desktop,setDesktop]=useState(()=>matchMedia('(min-width:1024px)').matches)
   useEffect(()=>{
     const view=matchMedia('(min-width:1024px)')
@@ -254,7 +257,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     if (trackBusy) setBusy(path)
     setError(null)
     try {
-      const res = await fetch(`/api/v1/androidtv${path}`, {
+      const res = await tvFetch(`/api/v1/androidtv${path}`, {
         method,
         headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
         body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
@@ -274,7 +277,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     setBusy('scan')
     setError(null)
     try {
-      const res = await fetch('/api/v1/androidtv/discover')
+      const res = await tvFetch('/api/v1/androidtv/discover')
       const data = await res.json()
       if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`)
       setDevices(data.devices || [])
@@ -412,6 +415,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
 
   return (
     <div className="space-y-2 sm:space-y-4 fade-in">
+      {host&&<CustomKeys key={'keys'+host} host={host} disabled={!connected} send={sendKey}/>}
       <TvTools key={host} host={host} mode={mode} setMode={setMode} active={active} connect={connect} send={sendKey} adb={matched}/>
       {/* Collapsible Status Bar */}
       {!cardExpanded ? (
@@ -690,6 +694,9 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                   disabled={!connected}
                   className="flex-1 bg-denon-surface border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50 disabled:opacity-40 remote-text-input"
                 />
+                {window.isSecureContext&&navigator.clipboard&&<button className="btn-ghost" onClick={async()=>{
+                  try{setText(await navigator.clipboard.readText())}catch{alert('Paste into the text field using your keyboard.')}
+                }}>Paste</button>}
                 <button className="btn-primary font-medium remote-row-btn px-4 rounded-xl" disabled={!connected || !text.trim() || busy !== null} onClick={sendText}>
                   Send
                 </button>

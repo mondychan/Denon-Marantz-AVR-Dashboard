@@ -8,6 +8,7 @@ import re
 import time
 import uuid
 import shlex
+import telemetry
 from urllib.parse import urlsplit
 from fastapi.responses import StreamingResponse
 from typing import Literal
@@ -17,13 +18,17 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from androidtv.discovery import discover_android_tvs
-from state import app_state
+from fastapi import Depends
+from androidtv.registry import registry, selected as app_state, select_profile
 
 _LOGGER = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/androidtv", tags=["androidtv"])
+router = APIRouter(prefix="/api/v1/androidtv", tags=["androidtv"], dependencies=[Depends(select_profile)])
 
 AndroidTvKey = Literal[
+    "SEARCH", "GUIDE", "INFO", "SETTINGS", "APP_SWITCH", "CAPTIONS",
+    "MEDIA_FAST_FORWARD", "MEDIA_REWIND", "DEL", "ENTER",
+    "0","1","2","3","4","5","6","7","8","9",
     "DPAD_UP",
     "DPAD_DOWN",
     "DPAD_LEFT",
@@ -112,6 +117,7 @@ async def androidtv_discover():
 @router.post("/connect")
 async def androidtv_connect(req: AndroidTvHostRequest):
     host = _validate_lan_ip(req.host)
+    registry.check_target(host)
     try:
         status = await app_state.android_tv.connect(host)
         await _try_adb_autoconnect(host)
@@ -129,6 +135,7 @@ async def androidtv_disconnect():
 @router.post("/pair/start")
 async def androidtv_pair_start(req: AndroidTvHostRequest):
     host = _validate_lan_ip(req.host)
+    registry.check_target(host)
     try:
         return await app_state.android_tv.start_pairing(host)
     except (CannotConnect, ConnectionClosed):
@@ -154,6 +161,10 @@ async def androidtv_pair_finish(req: AndroidTvPairFinishRequest):
 
 
 KEY_CODES = {
+    **{str(i):7+i for i in range(10)},
+    "SEARCH":84, "GUIDE":172, "INFO":165, "SETTINGS":176,
+    "APP_SWITCH":187, "CAPTIONS":175,"MEDIA_FAST_FORWARD":90,
+    "MEDIA_REWIND":89,"DEL":67,"ENTER":66,
     "DPAD_UP": 19, "DPAD_DOWN": 20, "DPAD_LEFT": 21, "DPAD_RIGHT": 22,
     "DPAD_CENTER": 23, "BACK": 4, "HOME": 3, "MENU": 82, "POWER": 26,
     "SLEEP": 223, "MEDIA_PLAY_PAUSE": 85, "MEDIA_PLAY": 126,
@@ -162,7 +173,7 @@ KEY_CODES = {
     "VOLUME_MUTE": 164, "MUTE": 164, "CHANNEL_UP": 166, "CHANNEL_DOWN": 167,
 }
 REMOTE_PACKAGE = "com.google.android.tv.remote.service"
-_input_lock = asyncio.Lock()
+
 
 
 def transport(req: Target):
@@ -181,7 +192,7 @@ def transport(req: Target):
 @router.post("/key")
 async def androidtv_key(req: AndroidTvKeyRequest):
     start = time.monotonic()
-    async with _input_lock:
+    async with app_state.input_lock:
         if time.monotonic() - start > .6:
             raise HTTPException(429, "Key expired")
         route = transport(req)
@@ -195,6 +206,7 @@ async def androidtv_key(req: AndroidTvKeyRequest):
             raise HTTPException(503, "Connection lost. Delivery unknown.")
         except ValueError:
             raise HTTPException(409, "TV changed or unsupported key")
+        telemetry.observe(route + "_key",start)
         return {"ok": True, "transport": route, "status": "sent", "command_id": uuid.uuid4().hex,
                 "elapsed_ms": round((time.monotonic() - start) * 1000)}
 
@@ -234,13 +246,22 @@ async def remote_diagnostics(target: str):
     control, pairing = await asyncio.gather(*(port_available(host, p) for p in (6466, 6467)))
     version, enabled, memory, uptime, temperature = None, None, None, None, None
     authorized = False
+    network = {}
+    load = None
     async with adb._lock:
         if adb.enabled and adb.host == host and await adb._get_state() == "device":
             authorized = True
-            package, mem, up, temp = await asyncio.gather(*(
+            package, mem, up, temp, stats, wifi = await asyncio.gather(*(
                 adb._safe_status_part(adb._shell(*args), "") for args in (
                     ("dumpsys", "package", REMOTE_PACKAGE), ("cat", "/proc/meminfo"),
-                    ("cat", "/proc/uptime"), ("cat", "/sys/class/thermal/thermal_zone0/temp"))))
+                    ("cat", "/proc/uptime"), ("cat", "/sys/class/thermal/thermal_zone0/temp"),
+                    ("cat","/proc/loadavg"), ("cmd","wifi","status"))))
+            if re.match(r"^\d+\.\d+ ",stats):
+                load = stats.split()[:3]
+            for label, pattern in (("RSSI",r"RSSI: (-?\d+)"), ("Mbps",r"Link speed: (\d+)"), ("MHz",r"Frequency: (\d+)")):
+                match = re.search(pattern,wifi,re.I)
+                if match:
+                    network[label]=int(match[1])
             found = re.search(r"versionName=([0-9.]+)", package)
             version = found[1] if found else None
             user = re.search(r"User 0:.*?installed=(true|false).*?enabled=(\d+)", package)
@@ -254,7 +275,7 @@ async def remote_diagnostics(target: str):
             "Update Remote Service in Google Play" if version and int(version.split(".")[0]) < 5 else
             "Check Remote Service and network" if not control or not pairing else
             "Ready" if tv.host == host and tv.connected else "Connect or start pairing")
-    return dict(host=host, control=control, pairing=pairing, authorized=authorized,
+    return dict(host=host, control=control, pairing=pairing, authorized=authorized, network=network, load=load, paired=tv.paired,
                 version=version, enabled=enabled, memory=memory, uptime=uptime, temperature=temperature, hint=hint)
 
 
@@ -289,6 +310,7 @@ async def androidtv_adb_status():
 @router.post("/adb/connect")
 async def androidtv_adb_connect(req: AndroidTvAdbConnectRequest):
     host = _validate_lan_ip(req.host)
+    registry.check_target(host)
     status = await _adb_call(app_state.android_adb.connect(host, req.port))
     await app_state.broadcast_state()
     return status
@@ -297,6 +319,7 @@ async def androidtv_adb_connect(req: AndroidTvAdbConnectRequest):
 @router.post("/adb/pair")
 async def androidtv_adb_pair(req: AndroidTvAdbPairRequest):
     host = _validate_lan_ip(req.host)
+    registry.check_target(host)
     try:
         status = await _adb_call(app_state.android_adb.pair(host, req.port, req.code.strip()))
         await app_state.broadcast_state()
@@ -327,8 +350,8 @@ async def androidtv_adb_current_app():
 
 
 @router.get("/adb/apps")
-async def androidtv_adb_apps():
-    return {"apps": await _adb_call(app_state.android_adb.list_apps())}
+async def androidtv_adb_apps(refresh: bool = False):
+    return {"apps": await _adb_call(app_state.android_adb.list_apps(refresh=refresh))}
 
 
 @router.post("/adb/apps/launch")
@@ -339,6 +362,15 @@ async def androidtv_adb_launch_app(req: AndroidTvAdbAppRequest):
 @router.post("/adb/apps/force-stop")
 async def androidtv_adb_force_stop_app(req: AndroidTvAdbAppRequest):
     return await _adb_call(app_state.android_adb.force_stop_app(req.package))
+
+
+class AppSwitch(AndroidTvAdbAppRequest):
+    enabled: bool
+
+
+@router.post("/adb/apps/enabled")
+async def app_enabled(req:AppSwitch):
+    return await _adb_call(app_state.android_adb.change_enabled(req.package,req.enabled))
 
 
 @router.post("/adb/apps/uninstall")
@@ -468,7 +500,7 @@ async def open_link(req: LinkRequest):
 
 
 @router.get("/adb/video")
-async def video(target: str):
+async def video(target: str, height: Literal["360","540","720"]="720"):
     """Short opt-in screenrecord preview. No files or transcoding on the host."""
     adb = app_state.android_adb
     if not adb.enabled or not adb.serial or adb.host != target or adb.serial != f"{target}:{adb.port}":
@@ -476,6 +508,7 @@ async def video(target: str):
     if adb.stream_lock.locked():
         raise HTTPException(409, "Preview already open")
     serial = adb.serial
+    size, rate={"360":("640x360","800000"),"540":("960x540","1500000"),"720":("1280x720","2500000")}[height]
 
     async def chunks():
         if adb.stream_lock.locked() or serial != adb.serial:
@@ -483,12 +516,13 @@ async def video(target: str):
         async with adb.stream_lock:
             proc = await asyncio.create_subprocess_exec(
                 adb.adb_path, "-s", serial, "exec-out", "screenrecord",
-                "--output-format=h264", "--size", "1280x720", "--bit-rate", "2500000",
+                "--output-format=h264", "--size", size, "--bit-rate", rate,
                 "--time-limit", "120", "-", env=adb.environment(),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             )
             try:
                 async with asyncio.timeout(125):
+                    assert proc.stdout is not None
                     while serial == adb.serial:
                         chunk = await asyncio.wait_for(proc.stdout.read(65536), 8)
                         if not chunk:
@@ -549,3 +583,36 @@ async def sleep_timer(req: SleepRequest):
 @router.get("/adb/timer")
 async def get_sleep_timer():
     return {"timer": app_state.sleep_end}
+
+
+class Profile(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+    profile: str | None = None
+
+
+@router.post("/profiles")
+async def save_profile(req: Profile):
+    key = req.profile or uuid.uuid4().hex
+    if not req.name.strip():
+        raise HTTPException(400, "Enter a TV name")
+    if req.profile:
+        if key not in registry.devices:
+            raise HTTPException(404, "Unknown profile")
+        registry.labels[key] = req.name.strip()
+    else:
+        if len(registry.devices) >= 16:
+            raise HTTPException(409, "Too many profiles")
+        registry.create(key, req.name.strip())
+    registry.save()
+    await app_state.broadcast_state()
+    return {"id": key}
+
+
+@router.delete("/profiles/{key}")
+async def forget_profile(key: str):
+    if key == "default" or key not in registry.devices:
+        raise HTTPException(409, "Cannot remove primary or missing profile")
+    await registry.close(key)
+    registry.save()
+    await app_state.broadcast_state()
+    return {"ok": True}

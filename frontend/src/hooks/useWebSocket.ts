@@ -16,6 +16,8 @@ export function useWebSocket(): {
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastJsonRef = useRef<string | null>(null)
 
+  const sequence=useRef(0)
+  const pending=useRef(new Map<number,ReturnType<typeof setTimeout>>())
   const retries = useRef(0)
   const target = useRef<string | undefined>(undefined)
   const connect = useCallback(() => {
@@ -44,6 +46,10 @@ export function useWebSocket(): {
         if (wsRef.current===ws && e.data !== lastJsonRef.current) {
           const value = JSON.parse(e.data)
           if (value.event) {
+            if(value.event==='command'){
+              clearTimeout(pending.current.get(value.id))
+              pending.current.delete(value.id)
+            }
             if(value.error) window.dispatchEvent(new CustomEvent('dashboard-error',{detail:value.error}))
             return
           }
@@ -67,16 +73,26 @@ export function useWebSocket(): {
   useEffect(() => {
     if (DEMO_MODE) return
     const resume=()=>{
-      if(document.hidden) return
+      if(document.hidden) {
+        wsRef.current?.close()
+        wsRef.current=null
+        setWsConnected(false)
+        if(reconnectTimer.current) clearTimeout(reconnectTimer.current)
+        return
+      }
       const old=wsRef.current
       wsRef.current=null
       old?.close()
       connect()
     }
+    window.addEventListener('pageshow',resume)
     window.addEventListener('online',resume)
     document.addEventListener('visibilitychange',resume)
     connect()
     return () => {
+      window.removeEventListener('pageshow',resume)
+      pending.current.forEach(clearTimeout)
+      pending.current.clear()
       window.removeEventListener('online',resume)
       document.removeEventListener('visibilitychange',resume)
       wsRef.current?.close()
@@ -91,8 +107,13 @@ export function useWebSocket(): {
       return
     }
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ command, target:target.current }))
-    }
+      const id=++sequence.current
+      pending.current.set(id,setTimeout(()=>{
+        pending.current.delete(id)
+        window.dispatchEvent(new CustomEvent('dashboard-error',{detail:'Delivery unknown. Check receiver status.'}))
+      },5000))
+      wsRef.current.send(JSON.stringify({ command, target:target.current, id }))
+    } else window.dispatchEvent(new CustomEvent('dashboard-error',{detail:'Disconnected. Command not sent.'}))
   }, [])
 
   const patchState = useCallback((patch: Partial<ReceiverState>) => {

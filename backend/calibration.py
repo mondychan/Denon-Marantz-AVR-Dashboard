@@ -12,14 +12,10 @@ _MAX_RESPONSE_BYTES = 512 * 1024  # 512 KB
 _LOGGER = logging.getLogger(__name__)
 
 # HTTP speaker index to telnet channel code
-SPEAKER_INDEX_MAP = {
-    "0": "FL", "1": "FR", "2": "C", "3": "SW",
-    "4": "SR", "5": "SBR", "6": "SB", "7": "SBL",
-    "8": "SL", "9": "FHR", "10": "FHL", "11": "FWR",
-    "12": "FWL", "13": "TFR", "14": "TFL", "15": "TMR",
-    "16": "TML", "17": "TRR", "18": "TRL",
-    "30": "SW", "31": "SW2",
-}
+SPEAKER_INDEX_MAP = dict(enumerate(
+    "FL C FR FWR SR SBR SB SBL SL FWL FHR FDR TFR TMR SDR TRR SHR RHR BDR BDL RHL SHL TRL SDL TML TFL FDL FHL CH TS SW SW2".split()
+))
+SPEAKER_INDEX_MAP = {str(i): ch for i, ch in SPEAKER_INDEX_MAP.items()}
 
 
 async def fetch_speaker_calibration(host: str) -> dict[str, float]:

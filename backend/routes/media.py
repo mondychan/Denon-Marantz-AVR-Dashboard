@@ -1,6 +1,7 @@
 """HEOS media control endpoints."""
 from __future__ import annotations
 
+import json
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -75,22 +76,49 @@ _LOGGER = logging.getLogger("radio")
 
 TUNEIN_SID = 3
 _BROWSE_CACHE: dict[str, tuple[float, dict]] = {}  # key → (timestamp, result)
+_INDEX: dict[str, list] = {}
+_BYTES: dict[str, int] = {}
+_MAX_BYTES = 8 * 1024 * 1024
+
+
+def _drop(key):
+    _INDEX.pop(key, None)
+    _BYTES.pop(key, None)
+    _BROWSE_CACHE.pop(key, None)
+
+
+def _expire():
+    for key, (stamp, _) in list(_BROWSE_CACHE.items()):
+        if time.monotonic() - stamp >= _CACHE_TTL:
+            _drop(key)
+
+
 _CACHE_TTL = 3600  # 1 hour
 _preload_done = False
 
 
 async def _cache_browse(cid: str | None = None) -> dict:
     """Browse and cache a single CID. Returns the result."""
+    _expire()
     cache_key = f"{getattr(app_state.heos, '_host', '')}:{cid or '__root__'}"
     now = time.monotonic()
     if cache_key in _BROWSE_CACHE:
         ts, cached = _BROWSE_CACHE[cache_key]
         if now - ts < _CACHE_TTL and cached.get("items"):
             return cached
+    if not app_state.heos:
+        raise HTTPException(503, "HEOS not connected")
     result = await app_state.heos.browse_source(TUNEIN_SID, cid)
     if result.get("items"):
-        while len(_BROWSE_CACHE) >= 96:
-            _BROWSE_CACHE.pop(next(iter(_BROWSE_CACHE)))
+        size=len(json.dumps(result,ensure_ascii=False).encode())
+        if size > _MAX_BYTES:
+            return result
+        _drop(cache_key)
+        while len(_BROWSE_CACHE) >= 96 or sum(_BYTES.values()) + size > _MAX_BYTES:
+            _drop(next(iter(_BROWSE_CACHE)))
+        _BYTES[cache_key] = size
+        _INDEX[cache_key] = [((item.get("name") or "").casefold(),item)
+                             for item in result["items"] if item.get("playable")=="yes" and item.get("mid")]
         _BROWSE_CACHE[cache_key] = (now, result)
     return result
 
@@ -154,8 +182,8 @@ async def radio_browse(cid: str | None = None):
 
 @router.get("/radio/search")
 async def radio_search(q: str = ""):
-    """Search across all cached radio stations. Preload runs on startup."""
-    query = q.strip().lower()
+    """Search across all cached radio stations. Preloading is optional."""
+    query = q.strip().casefold()
     if len(query) < 2:
         return {"results": [], "cached_stations": 0}
 
@@ -164,17 +192,14 @@ async def radio_search(q: str = ""):
     seen = set()
     all_mids = set()
 
-    for _key, (ts, data) in list(_BROWSE_CACHE.items()):
-        if time.monotonic() - ts >= _CACHE_TTL or not _key.startswith(str(getattr(app_state.heos, "_host", "")) + ":"):
-            _BROWSE_CACHE.pop(_key, None)
+    _expire()
+    for _key, stations in _INDEX.items():
+        if not _key.startswith(str(getattr(app_state.heos, "_host", "")) + ":"):
             continue
-        for item in data.get("items", []):
-            if item.get("playable") != "yes" or not item.get("mid"):
-                continue
+        for name_lower,item in stations:
             all_mids.add(item["mid"])
             if item["mid"] in seen:
                 continue
-            name_lower = item.get("name", "").lower()
             if all(w in name_lower for w in words):
                 results.append(item)
                 seen.add(item["mid"])
@@ -186,7 +211,9 @@ async def radio_search(q: str = ""):
 async def radio_refresh():
     """Clear radio cache and re-preload stations in background."""
     global _preload_done
-    _BROWSE_CACHE.clear()
+    for key in list(_BROWSE_CACHE):
+        if key.startswith(str(getattr(app_state.heos, "_host", "")) + ":"):
+            _drop(key)
     _preload_done = False
     asyncio.create_task(preload_radio_stations())
     return {"ok": True}

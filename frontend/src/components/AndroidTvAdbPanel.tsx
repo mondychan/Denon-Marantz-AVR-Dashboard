@@ -1,3 +1,4 @@
+import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useMemo, useState } from 'react'
 import VideoPreview from './VideoPreview'
 import AndroidTvLiveView from './AndroidTvLiveView'
@@ -8,6 +9,7 @@ export interface AppEntry {
   activity: string | null
   name: string
   favorite: boolean
+  disabled?:boolean
 }
 
 interface TinyButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -56,6 +58,7 @@ export default function AndroidTvAdbPanel({
   onRemoteKey,
   onStatusChange,
 }: AndroidTvAdbPanelProps) {
+  const tvFetch=useTvFetch()
   const [host, setHost] = useState(tv?.host || '')
   const [connectPort, setConnectPort] = useState<string | number>(5555)
   const [pairPort, setPairPort] = useState('')
@@ -122,7 +125,7 @@ export default function AndroidTvAdbPanel({
     if (trackBusy) setBusy(path)
     setError(null)
     try {
-      const res = await fetch(`/api/v1/androidtv/adb${path}`, {
+      const res = await tvFetch(`/api/v1/androidtv/adb${path}`, {
         method,
         headers: method === 'POST' ? { 'Content-Type': 'application/json',
           ...(!['/connect','/pair'].includes(path) && status?.host ? {'X-Device':status.host} : {}) } : undefined,
@@ -188,8 +191,8 @@ export default function AndroidTvAdbPanel({
     }
   }
 
-  const loadApps = async () => {
-    const data = await request('/apps', null, 'GET')
+  const loadApps = async (refresh=false) => {
+    const data = await request(refresh?'/apps?refresh=true':'/apps', null, 'GET')
     if (data?.apps) setApps(data.apps)
   }
 
@@ -481,7 +484,7 @@ export default function AndroidTvAdbPanel({
       <div className="rounded-xl border border-denon-border/50 bg-denon-surface/40 p-3 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold text-denon-muted uppercase">Apps</h3>
-          <TinyButton disabled={!connected} onClick={loadApps} className="bg-denon-surface text-denon-text border border-denon-border">
+          <TinyButton disabled={!connected} onClick={()=>loadApps(true)} className="bg-denon-surface text-denon-text border border-denon-border">
             Refresh
           </TinyButton>
         </div>
@@ -496,11 +499,16 @@ export default function AndroidTvAdbPanel({
         <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
           {connected && filteredApps.map(app => (
             <div key={app.package} className="flex items-center justify-between gap-2 rounded-xl border border-denon-border/50 bg-denon-card/60 p-2">
-              <button type="button" onClick={() => launchApp(app)} className="min-w-0 flex-1 text-left">
+              <button disabled={app.disabled} type="button" onClick={() => launchApp(app)} className="min-w-0 flex-1 text-left">
                 <p className="text-sm font-medium text-denon-text truncate">{app.name}</p>
                 <p className="text-[11px] text-denon-muted font-mono truncate">{app.package}</p>
               </button>
-              <div className="flex shrink-0 gap-1.5">
+              <div className="grid grid-cols-2 gap-1">
+                <TinyButton className="bg-denon-surface" onClick={async()=>{
+                  if(confirm((app.disabled?'Enable ':'Disable ')+app.package+' on '+status?.host+'?')){
+                    if(await request('/apps/enabled',{package:app.package,enabled:!!app.disabled},'POST'))await loadApps(true)
+                  }
+                }}>{app.disabled?'Enable':'Disable'}</TinyButton>
                 <TinyButton onClick={() => toggleFavorite(app)} className={`${app.favorite ? 'bg-denon-gold text-denon-dark' : 'bg-denon-surface text-denon-text border border-denon-border'}`}>
                   Fav
                 </TinyButton>
