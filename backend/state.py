@@ -306,7 +306,7 @@ class AppState:
                 except Exception:
                     _LOGGER.warning("Calibration unavailable")
 
-            self._calibration_task = asyncio.create_task(calibrate)
+            self._calibration_task = asyncio.create_task(calibrate())
 
             # Stop previous media poller
             if self._media_poll_task:

@@ -248,8 +248,10 @@ async def websocket_endpoint(ws: WebSocket):
     # Validate Origin to prevent Cross-Site WebSocket Hijacking (CSWSH)
     origin = ws.headers.get("origin", "")
     if origin:
-        allowed = origin in cors_origins or origin == str(ws.base_url).replace("ws:", "http:").replace("wss:", "https:").rstrip("/")
+        scheme = "https" if ws.url.scheme == "wss" else "http"
+        allowed = origin in cors_origins or origin == f"{scheme}://{ws.headers.get('host')}"
         if not allowed and origin:  # allow empty origin (non-browser clients)
+            _LOGGER.warning("Rejected WebSocket origin %r (host %r)", origin[:150], ws.headers.get("host"))
             await ws.close(code=4003, reason="Origin not allowed")
             return
 

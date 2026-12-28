@@ -94,3 +94,41 @@ async def test_extended_state(telnet_client):
     assert telnet_client.state["extended"]["PSDELAY"] == "030"
     await telnet_client._parse("Z3OFF")
     assert telnet_client.state["extended"]["Zone 3 power"] == "OFF"
+
+
+@pytest.mark.asyncio
+async def test_real_receiver_lifecycle(monkeypatch):
+    from denon.heos_client import HeosClient
+    import calibration
+
+    ready = asyncio.Event()
+
+    async def accept(reader, writer):
+        try:
+            while await reader.readuntil(b"\r"):
+                writer.write(b"ZMOFF\rMV35\r")
+                await writer.drain()
+                ready.set()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    server = await asyncio.start_server(accept, "127.0.0.1", 0)
+    monkeypatch.setattr(settings, "denon_telnet_port", server.sockets[0].getsockname()[1])
+    monkeypatch.setattr(HeosClient, "connect", AsyncMock())
+    monkeypatch.setattr(calibration, "fetch_speaker_calibration", AsyncMock(return_value={"FL": 1.5}))
+    state = AppState()
+    async with server:
+        try:
+            await asyncio.wait_for(state.connect_to_host("127.0.0.1"), 15)
+            await asyncio.wait_for(ready.wait(), 1)
+            assert state.telnet.connected
+            assert state.build_status()["volume"] == 35
+            assert state.speaker_calibration == {"FL": 1.5}
+        finally:
+            if state._media_poll_task:
+                state._media_poll_task.cancel()
+                await asyncio.gather(state._media_poll_task, return_exceptions=True)
+            if state.telnet:
+                await state.telnet.disconnect()
