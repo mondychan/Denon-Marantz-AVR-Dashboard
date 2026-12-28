@@ -18,6 +18,7 @@ interface NavEntry {
 }
 
 interface Props {
+  host?:string
   open: boolean
   onClose: () => void
 }
@@ -99,7 +100,17 @@ function decodeLabel(name: string | undefined): string {
   }
 }
 
-export default function RadioBrowser({ open, onClose }: Props) {
+export default function RadioBrowser({ open, onClose, host }: Props) {
+  const favKey='radioStars:'+host
+  const [stars,setStars]=useState<Record<string,RadioItem>>(()=>JSON.parse(localStorage.getItem(favKey)||'{}'))
+  function toggle(item:RadioItem){
+    if(!item.mid)return
+    const next={...stars}
+    if(next[item.mid])delete next[item.mid]
+    else next[item.mid]=item
+    setStars(next)
+    localStorage.setItem(favKey,JSON.stringify(next))
+  }
   const [navStack, setNavStack] = useState<NavEntry[]>([])
   const [items, setItems] = useState<RadioItem[]>([])
   const [loading, setLoading] = useState(false)
@@ -228,7 +239,7 @@ export default function RadioBrowser({ open, onClose }: Props) {
       try {
         const resp = await fetch('/api/v1/media/radio/play', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...(host?{'X-Device':host}:{}) },
           body: JSON.stringify({ mid: item.mid }),
         })
         if (!resp.ok) throw new Error()
@@ -352,6 +363,10 @@ export default function RadioBrowser({ open, onClose }: Props) {
 
             {/* Content */}
             <div ref={contentRef} className="flex-1 overflow-y-auto p-3 sm:p-4" style={{ WebkitOverflowScrolling: 'touch' } as React.CSSProperties}>
+              {isTopLevel&&!isSearching&&Object.entries(stars).map(([id,item])=><div key={id} className="flex gap-2 mb-2">
+                <button className="btn-ghost flex-1 truncate" onClick={()=>handleItemClick(item)}>{item.name}</button>
+                <button className="btn-ghost" onClick={()=>toggle(item)}>★</button>
+              </div>)}
               {loading && !isSearching && (
                 <div className="flex flex-col items-center gap-4 py-12">
                   <div className="w-48 h-1 bg-denon-surface rounded-full overflow-hidden">
@@ -404,8 +419,8 @@ export default function RadioBrowser({ open, onClose }: Props) {
                     }
 
                     return (
+                      <div className="flex gap-1" key={item.mid ?? item.cid ?? idx}>
                       <motion.button
-                        key={item.mid ?? item.cid ?? idx}
                         onClick={() => handleItemClick(item)}
                         whileHover={{ scale: 1.01 }}
                         whileTap={{ scale: 0.98 }}
@@ -434,6 +449,8 @@ export default function RadioBrowser({ open, onClose }: Props) {
                           />
                         )}
                       </motion.button>
+                      {item.mid&&item.playable==='yes'&&<button className="btn-ghost" aria-label={'Favorite '+label} onClick={()=>toggle(item)}>{stars[item.mid]?'★':'☆'}</button>}
+                      </div>
                     )
                   })}
                 </div>

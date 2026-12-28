@@ -136,9 +136,11 @@ class AndroidTvRemoteClient:
         await self.notify()
         return self.build_status()
 
-    async def send_key(self, key_code: str) -> dict[str, Any]:
+    async def send_key(self, key_code: str, *, target: str | None = None) -> dict[str, Any]:
         async with self._lock:
             try:
+                if target and self.host != target:
+                    raise ValueError("TV changed")
                 self._require_connected().send_key_command(key_code)
                 self._apply_optimistic_key_state(key_code)
                 self.error = None
@@ -150,9 +152,11 @@ class AndroidTvRemoteClient:
         await self.notify()
         return {"ok": True}
 
-    async def send_text(self, text: str) -> dict[str, Any]:
+    async def send_text(self, text: str, *, target: str | None = None) -> dict[str, Any]:
         async with self._lock:
             try:
+                if target and self.host != target:
+                    raise ValueError("TV changed")
                 self._require_connected().send_text(text)
                 self.error = None
             except ConnectionClosed:
@@ -195,6 +199,8 @@ class AndroidTvRemoteClient:
         self.available = False
         self.paired = False
         self.pairing = False
+        self.device_name = None
+        self.device_mac = None
         self.device_info = None
         self.is_on = None
         self.current_app = None

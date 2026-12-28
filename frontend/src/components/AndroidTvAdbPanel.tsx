@@ -71,7 +71,7 @@ export default function AndroidTvAdbPanel({
   const [uninstallConfirm, setUninstallConfirm] = useState<AppEntry | null>(null)
   const [uninstallCountdown, setUninstallCountdown] = useState(10)
 
-  const connected = Boolean(status?.connected)
+  const connected = Boolean(status?.connected && (!tv?.host || status.host === tv.host))
   const current = status?.current_app || { package: null, activity: null, name: null }
   const diagnostics = status?.diagnostics || {}
   const storage = diagnostics.storage
@@ -97,10 +97,8 @@ export default function AndroidTvAdbPanel({
   useEffect(() => {
     if (!powerConfirm) return undefined
     if (powerCountdown <= 0) {
-      const action = powerConfirm
       setPowerConfirm(null)
       setPowerCountdown(10)
-      runPower(action)
       return undefined
     }
     const timer = setTimeout(() => setPowerCountdown(value => value - 1), 1000)
@@ -110,10 +108,8 @@ export default function AndroidTvAdbPanel({
   useEffect(() => {
     if (!uninstallConfirm) return undefined
     if (uninstallCountdown <= 0) {
-      const app = uninstallConfirm
       setUninstallConfirm(null)
       setUninstallCountdown(10)
-      uninstallApp(app)
       return undefined
     }
     const timer = setTimeout(() => setUninstallCountdown(value => value - 1), 1000)
@@ -127,7 +123,8 @@ export default function AndroidTvAdbPanel({
     try {
       const res = await fetch(`/api/v1/androidtv/adb${path}`, {
         method,
-        headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
+        headers: method === 'POST' ? { 'Content-Type': 'application/json',
+          ...(!['/connect','/pair'].includes(path) && status?.host ? {'X-Device':status.host} : {}) } : undefined,
         body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
       })
       if (options.blob) {
@@ -155,6 +152,7 @@ export default function AndroidTvAdbPanel({
     onStatusChange?.(data)
     if (data.host && !host) setHost(data.host)
     if (data.port) setConnectPort(data.port)
+    if (showApps && data.connected && (!tv?.host || tv.host===data.host)) await loadApps()
   }
 
   const connect = async () => {
@@ -216,9 +214,16 @@ export default function AndroidTvAdbPanel({
     }
   }
 
+  const recentKey='recentApps:'+status?.host
+  const [recent,setRecent]=useState<AppEntry[]>(()=>JSON.parse(localStorage.getItem(recentKey)||'[]'))
   const launchApp = async (app: AppEntry) => {
     const ok = await request('/apps/launch', { package: app.package, activity: app.activity }, 'POST', { trackBusy: false })
-    if (ok) setTimeout(refreshCurrent, 600)
+    if (ok){
+      const next=[app,...recent.filter(item=>item.package!==app.package)].slice(0,6)
+      setRecent(next)
+      localStorage.setItem(recentKey,JSON.stringify(next))
+      setTimeout(refreshCurrent,600)
+    }
   }
 
   const forceStopApp = async (app: AppEntry) => {
@@ -478,6 +483,7 @@ export default function AndroidTvAdbPanel({
             Refresh
           </TinyButton>
         </div>
+        {connected&&Array.isArray(recent)&&<div className="flex flex-wrap gap-2">{recent.map(item=><TinyButton key={item.package} className="bg-denon-surface" onClick={()=>launchApp(item)}>{item.name}</TinyButton>)}</div>}
         <input
           type="text"
           value={query}
@@ -535,7 +541,7 @@ export default function AndroidTvAdbPanel({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
           <div className="w-full max-w-sm rounded-2xl border border-denon-border bg-denon-card p-5 shadow-2xl">
             <h3 className="text-base font-semibold text-denon-text">{powerConfirm === 'reboot' ? 'Reboot Android TV' : 'ADB power action'}</h3>
-            <p className="text-xs text-denon-muted mt-1">{powerConfirm} will run in {powerCountdown}s.</p>
+            <p className="text-xs text-denon-muted mt-1">{powerConfirm} confirmation expires in {powerCountdown}s.</p>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" className="btn-ghost" onClick={cancelPowerConfirm}>
                 Cancel
@@ -557,7 +563,7 @@ export default function AndroidTvAdbPanel({
           <div className="w-full max-w-sm rounded-2xl border border-denon-border bg-denon-card p-5 shadow-2xl">
             <h3 className="text-base font-semibold text-denon-text">Uninstall app</h3>
             <p className="text-xs text-denon-muted mt-1">
-              {uninstallConfirm.name || uninstallConfirm.package} will be uninstalled in {uninstallCountdown}s.
+              {uninstallConfirm.name || uninstallConfirm.package} confirmation expires in {uninstallCountdown}s.
             </p>
             <p className="mt-2 truncate font-mono text-[11px] text-denon-muted">{uninstallConfirm.package}</p>
             <div className="mt-5 grid grid-cols-2 gap-3">

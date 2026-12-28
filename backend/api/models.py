@@ -72,6 +72,7 @@ class EcoModeRequest(BaseModel):
 # -- Response models --
 
 class StatusResponse(BaseModel):
+    extended: dict[str, str] = {}
     connected: bool
     discovering: bool = False
     power: bool | None = None
@@ -153,6 +154,7 @@ class PreferencesResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
+    revision: str = "dev"
     status: str
     telnet_connected: bool
     receiver_ip: str

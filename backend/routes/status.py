@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import os
+import time
 
 from fastapi import APIRouter, HTTPException
 
@@ -22,12 +24,14 @@ from state import app_state
 
 _LOGGER = logging.getLogger(__name__)
 
+START_TIME = time.monotonic()
 router = APIRouter(prefix="/api/v1", tags=["status"])
 
 
 @router.get("/health", response_model=HealthResponse)
 async def health():
     return HealthResponse(
+        revision=os.getenv("DASHBOARD_REVISION", "dev"),
         status="ok" if (app_state.telnet and app_state.telnet.connected) else "degraded",
         telnet_connected=app_state.telnet.connected if app_state.telnet else False,
         receiver_ip=app_state.telnet.host if app_state.telnet else "0.0.0.0",
@@ -207,3 +211,20 @@ async def refresh_status():
         raise HTTPException(503, "Not connected")
     await app_state.telnet.refresh()
     return {"ok": True}
+
+
+@router.get("/metrics")
+async def metrics():
+    adb = app_state.android_adb
+    return {
+        "revision": os.getenv("DASHBOARD_REVISION", "dev"),
+        "uptime_s": int(time.monotonic() - START_TIME),
+        "websockets": len(app_state.ws_clients),
+        "telnet_reconnects": getattr(app_state.telnet, "reconnects", 0),
+        "heos": bool(app_state.heos and app_state.heos.connected),
+        "adb_calls": adb.operations,
+        "capture_ms": adb.capture_ms,
+        "conversion_ms": adb.convert_ms,
+        "main_limit": settings.main_limit,
+        "zone2_limit": settings.zone2_limit,
+    }

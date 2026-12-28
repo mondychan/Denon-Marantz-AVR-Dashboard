@@ -4,6 +4,9 @@ from __future__ import annotations
 import ipaddress
 import asyncio
 import logging
+import re
+import time
+import uuid
 from typing import Literal
 
 from androidtvremote2 import CannotConnect, ConnectionClosed, InvalidAuth
@@ -51,11 +54,16 @@ class AndroidTvPairFinishRequest(BaseModel):
     code: str = Field(..., min_length=4, max_length=32, pattern=r"^\s*[A-Za-z0-9]{4,12}\s*$")
 
 
-class AndroidTvKeyRequest(BaseModel):
+class Target(BaseModel):
+    target: str | None = Field(None, max_length=80)
+    mode: Literal["auto", "remote", "adb"] = "remote"
+
+
+class AndroidTvKeyRequest(Target):
     key: AndroidTvKey
 
 
-class AndroidTvTextRequest(BaseModel):
+class AndroidTvTextRequest(Target):
     text: str = Field(..., min_length=1, max_length=500, pattern=r"^[^\r\n]+$")
 
 
@@ -142,24 +150,132 @@ async def androidtv_pair_finish(req: AndroidTvPairFinishRequest):
         raise HTTPException(502, "Could not connect after pairing")
 
 
+KEY_CODES = {
+    "DPAD_UP": 19, "DPAD_DOWN": 20, "DPAD_LEFT": 21, "DPAD_RIGHT": 22,
+    "DPAD_CENTER": 23, "BACK": 4, "HOME": 3, "MENU": 82, "POWER": 26,
+    "SLEEP": 223, "MEDIA_PLAY_PAUSE": 85, "MEDIA_PLAY": 126,
+    "MEDIA_PAUSE": 127, "MEDIA_STOP": 86, "MEDIA_NEXT": 87,
+    "MEDIA_PREVIOUS": 88, "VOLUME_UP": 24, "VOLUME_DOWN": 25,
+    "VOLUME_MUTE": 164, "MUTE": 164, "CHANNEL_UP": 166, "CHANNEL_DOWN": 167,
+}
+REMOTE_PACKAGE = "com.google.android.tv.remote.service"
+_input_lock = asyncio.Lock()
+
+
+def transport(req: Target):
+    tv, adb = app_state.android_tv, app_state.android_adb
+    if req.mode != "remote" and not req.target:
+        raise HTTPException(400, "Select a TV first")
+    if req.mode != "adb" and req.target and tv.host and req.target != tv.host:
+        raise HTTPException(409, "Remote target changed. Select the TV again.")
+    if req.mode == "adb" or (req.mode == "auto" and not tv.connected):
+        if not adb.enabled or not adb.serial or req.target != adb.host:
+            raise HTTPException(409, "No matching ADB device")
+        return "adb"
+    return "remote"
+
+
 @router.post("/key")
 async def androidtv_key(req: AndroidTvKeyRequest):
-    try:
-        return await app_state.android_tv.send_key(req.key)
-    except ConnectionClosed:
-        raise HTTPException(503, "Android TV not connected")
-    except ValueError:
-        raise HTTPException(400, "Unsupported key")
+    start = time.monotonic()
+    async with _input_lock:
+        if time.monotonic() - start > .6:
+            raise HTTPException(429, "Key expired")
+        route = transport(req)
+        try:
+            if route == "remote":
+                options = {"target": req.target} if req.target else {}
+                await app_state.android_tv.send_key(req.key, **options)
+            else:
+                await _adb_call(app_state.android_adb.input_key(req.target, KEY_CODES[req.key]))
+        except ConnectionClosed:
+            raise HTTPException(503, "Connection lost. Delivery unknown.")
+        except ValueError:
+            raise HTTPException(409, "TV changed or unsupported key")
+        return {"ok": True, "transport": route, "status": "sent", "command_id": uuid.uuid4().hex,
+                "elapsed_ms": round((time.monotonic() - start) * 1000)}
 
 
 @router.post("/text")
 async def androidtv_text(req: AndroidTvTextRequest):
     try:
-        return await app_state.android_tv.send_text(req.text)
+        if transport(req) == "adb":
+            adb = app_state.android_adb
+            async with adb._lock:
+                if adb.host != req.target or await adb._get_state() != "device":
+                    raise HTTPException(409, "ADB target unavailable")
+                return await _adb_call(adb.send_text(req.text))
+        return await app_state.android_tv.send_text(req.text, **({"target": req.target} if req.target else {}))
     except ConnectionClosed:
         raise HTTPException(503, "Android TV not connected")
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+
+
+async def port_available(host, port):
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 1.8)
+        writer.close()
+        await writer.wait_closed()
+        return True
+    except (TimeoutError, OSError):
+        return False
+
+
+@router.get("/diagnostics")
+async def remote_diagnostics(target: str):
+    tv, adb = app_state.android_tv, app_state.android_adb
+    if target not in (tv.host, adb.host):
+        raise HTTPException(409, "Unknown TV")
+    host = _validate_lan_ip(target)
+    control, pairing = await asyncio.gather(*(port_available(host, p) for p in (6466, 6467)))
+    version, enabled, memory, uptime, temperature = None, None, None, None, None
+    authorized = False
+    async with adb._lock:
+        if adb.enabled and adb.host == host and await adb._get_state() == "device":
+            authorized = True
+            package, mem, up, temp = await asyncio.gather(*(
+                adb._safe_status_part(adb._shell(*args), "") for args in (
+                    ("dumpsys", "package", REMOTE_PACKAGE), ("cat", "/proc/meminfo"),
+                    ("cat", "/proc/uptime"), ("cat", "/sys/class/thermal/thermal_zone0/temp"))))
+            found = re.search(r"versionName=([0-9.]+)", package)
+            version = found[1] if found else None
+            user = re.search(r"User 0:.*?installed=(true|false).*?enabled=(\d+)", package)
+            if user:
+                enabled = user[1] == "true" and user[2] in ("0", "1")
+            memory = {k: int(v)//1024 for k, v in re.findall(r"(MemTotal|MemAvailable):\s+(\d+)", mem)}
+            uptime = up.split()[0] if up else None
+            if temp.strip().isdigit():
+                temperature = int(temp.strip()) / (1000 if int(temp.strip()) > 1000 else 1)
+    hint = ("Enable Remote Service" if enabled is False else
+            "Update Remote Service in Google Play" if version and int(version.split(".")[0]) < 5 else
+            "Check Remote Service and network" if not control or not pairing else
+            "Ready" if tv.host == host and tv.connected else "Connect or start pairing")
+    return dict(host=host, control=control, pairing=pairing, authorized=authorized,
+                version=version, enabled=enabled, memory=memory, uptime=uptime, temperature=temperature, hint=hint)
+
+
+class ServiceAction(BaseModel):
+    target: str
+    action: Literal["enable", "store", "wake", "sleep"]
+
+
+@router.post("/adb/service")
+async def service_action(req: ServiceAction):
+    adb = app_state.android_adb
+    async with adb._lock:
+        if adb.host != req.target or await adb._get_state() != "device":
+            raise HTTPException(409, "ADB target unavailable")
+        if req.action == "enable":
+            output = await _adb_call(adb._shell("pm", "enable", "--user", "0", REMOTE_PACKAGE))
+            if "new state: enabled" not in output:
+                raise HTTPException(502, "Cannot enable service")
+        elif req.action == "store":
+            await _adb_call(adb._shell("am", "start", "-a", "android.intent.action.VIEW",
+                                       "-d", "market://details?id=" + REMOTE_PACKAGE, "-p", "com.android.vending"))
+        else:
+            await _adb_call(adb.power_action(req.action))
+        return {"ok": True}
 
 
 @router.get("/adb/status")
@@ -188,6 +304,10 @@ async def androidtv_adb_pair(req: AndroidTvAdbPairRequest):
 
 @router.post("/adb/disconnect")
 async def androidtv_adb_disconnect():
+    task = getattr(app_state.android_adb, "_reconnect_task", None)
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
     status = await _adb_call(app_state.android_adb.disconnect(clear_host=True))
     await app_state.broadcast_state()
     return status
@@ -303,6 +423,8 @@ async def _try_adb_autoconnect(host: str) -> None:
 
     async def _connect() -> None:
         for attempt in range(1, 4):
+            if app_state.android_tv.host and app_state.android_tv.host != host:
+                return
             try:
                 status = await adb.connect(host, port)
                 if status.get("connected"):
@@ -312,4 +434,7 @@ async def _try_adb_autoconnect(host: str) -> None:
                 _LOGGER.debug("ADB auto-connect to %s attempt %d failed: %s", host, attempt, exc)
             await asyncio.sleep(5)
 
-    asyncio.create_task(_connect())
+    previous = getattr(adb, "_reconnect_task", None)
+    if previous:
+        previous.cancel()
+    adb._reconnect_task = asyncio.create_task(_connect())

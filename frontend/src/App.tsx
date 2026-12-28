@@ -3,7 +3,10 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { applyThemeConfig } from './theme'
 import { useWebSocket } from './hooks/useWebSocket'
 import ReceiverSetup from './components/ReceiverSetup'
-import AndroidTvRemote from './components/AndroidTvRemote'
+import { lazy, Suspense } from 'react'
+import DashboardSettings from './components/DashboardSettings'
+const AndroidTvRemote = lazy(()=>import('./components/AndroidTvRemote'))
+const ReceiverTools = lazy(()=>import('./components/ReceiverTools'))
 import { useDeviceInfo } from './hooks/useDeviceInfo'
 import { useApi } from './hooks/useApi'
 import StatusBar from './components/StatusBar'
@@ -18,7 +21,7 @@ import SubwooferLevel from './components/SubwooferLevel'
 import AudioSettings from './components/AudioSettings'
 import Zone2Controls from './components/Zone2Controls'
 import ThemeModal from './components/ThemeModal'
-import { fadeInUp, FAST, SPIN, BOUNCE } from './variants'
+import { fadeInUp, FAST, SPIN } from './variants'
 import type { SourceEntry } from './types'
 
 const MemoAndroidTvRemote = memo(AndroidTvRemote)
@@ -69,9 +72,10 @@ type Section = 'controls' | 'speakers' | 'audio'
 
 export default function App() {
   const { state, wsConnected, sendCommand, patchState } = useWebSocket()
-  const { info } = useDeviceInfo()
-  const { post } = useApi()
-  const [zone, setZone] = useState<ZoneTab>('main')
+  const { info, refreshDevice } = useDeviceInfo()
+  useEffect(()=>{ if(state?.connected) refreshDevice() },[state?.connected,state?.receiver_ip])
+  const { post } = useApi(state?.receiver_ip)
+  const [zone, setZone] = useState<ZoneTab>(localStorage.startTab==='androidtv'?'androidtv':localStorage.startTab==='zone2'?'zone2':'main')
   const [activeSection, setActiveSection] = useState<Section>('controls')
   const [themeModalOpen, setThemeModalOpen] = useState(false)
   const [activeAndroidPanel, setActiveAndroidPanel] = useState('remote')
@@ -90,39 +94,6 @@ export default function App() {
             transition={SPIN}
           />
           <p className="text-denon-muted text-sm">Connecting…</p>
-        </div>
-      </div>
-    )
-  }
-
-  if (!state.connected && state.discovering) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-denon-dark p-6">
-        <div className="text-center space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-denon-card border border-denon-border flex items-center justify-center mx-auto">
-            <motion.svg
-              className="w-8 h-8 text-denon-gold"
-              viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"
-              animate={{ opacity: [1, 0.3, 1] }}
-              transition={{ duration: 1.8, repeat: Infinity, ease: 'easeInOut' }}
-            >
-              <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
-            </motion.svg>
-          </div>
-          <div>
-            <p className="text-denon-text font-semibold">Searching for receiver…</p>
-            <p className="text-denon-muted text-sm mt-1">Scanning your network for Denon / Marantz AVRs</p>
-          </div>
-          <div className="flex justify-center gap-1.5 pt-1">
-            {[0, 1, 2].map(i => (
-              <motion.div
-                key={i}
-                className="w-2 h-2 rounded-full bg-denon-gold"
-                animate={{ y: [0, -6, 0] }}
-                transition={{ ...BOUNCE, delay: i * 0.15 }}
-              />
-            ))}
-          </div>
         </div>
       </div>
     )
@@ -170,6 +141,7 @@ export default function App() {
         activeZone={zone}
       />
 
+      <DashboardSettings/>
       {/* Zone selector — hidden on mobile (bottom nav takes over) */}
       <div className="hidden sm:flex gap-0 mb-5 bg-denon-card/50 rounded-2xl p-1.5 border border-denon-border/50 backdrop-blur-sm">
         <motion.button
@@ -306,6 +278,7 @@ export default function App() {
                     {activeSection === 'audio' && (
                       <>
                         <ToneControls state={state} post={post} />
+                        <Suspense><ReceiverTools key={state.receiver_ip} state={state} post={post}/></Suspense>
                         <MemoAudioSettings state={state} post={post} />
                       </>
                     )}
@@ -354,11 +327,11 @@ export default function App() {
             exit="exit"
             transition={FAST}
           >
-            <MemoAndroidTvRemote
+            <Suspense fallback={<p>Loading TV…</p>}><MemoAndroidTvRemote key={(state.android_tv?.host || "") + (state.android_adb?.host || "")}
               state={state}
               activeAndroidPanel={activeAndroidPanel}
               setActiveAndroidPanel={setActiveAndroidPanel}
-            />
+            /></Suspense>
           </motion.div>
         )}
       </AnimatePresence>

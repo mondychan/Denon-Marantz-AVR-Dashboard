@@ -1,24 +1,10 @@
-name: Auto-merge Dependabot PRs
-
+name: Check dependency update scope
 on: pull_request
-
 permissions:
-  contents: write
-  pull-requests: write
-
+  contents: read
 jobs:
-  auto-merge:
-    runs-on: ubuntu-latest
+  scope:
     if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
     steps:
-      - name: Approve PR
-        run: gh pr review --approve "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Enable auto-merge
-        run: gh pr merge --auto --merge "$PR_URL"
-        env:
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: echo "Review compatibility and test results before merging dependency updates."

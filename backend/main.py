@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import access
 import json
 import logging
 import os
@@ -13,7 +14,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import Response
+from starlette.responses import Response, JSONResponse
 
 from config import settings
 from denon.const import COMMAND_PATTERN
@@ -61,41 +62,44 @@ async def _auto_discover_and_connect() -> None:
         await asyncio.sleep(30)
 
 
-async def _auto_connect_adb(host: str, port: int) -> None:
-    """Background task: connect ADB with retries after Android TV startup."""
-    if not settings.android_tv_adb_enabled:
-        return
-    for attempt in range(1, 13):
+async def _monitor_tv(host, saved):
+    tv, adb = app_state.android_tv, app_state.android_adb
+    if host:
+        tv.host = host
+    if saved and (not host or saved[0] == host):
+        adb.host, adb.port = saved
+    elif host and adb.enabled:
+        adb.host = host
+    delay = 1
+    while True:
         try:
-            _LOGGER.info(
-                "Connecting to Android TV ADB host %s:%s (attempt %d/12)...",
-                host,
-                port,
-                attempt,
-            )
-            status = await app_state.android_adb.connect(host, port)
-            if status.get("connected"):
-                _LOGGER.info("Android TV ADB connected to %s:%s", host, port)
-                await app_state.broadcast_state()
-                return
-            _LOGGER.warning(
-                "Android TV ADB connect returned state=%s",
-                status.get("state") or "unknown",
-            )
-        except asyncio.CancelledError:
-            raise
+            if tv.host and not tv.connected and not tv.paired and not tv.pairing and tv.error != "Pairing required":
+                await asyncio.wait_for(tv.connect(tv.host), 12)
         except Exception as exc:
-            message = str(exc) or exc.__class__.__name__
-            _LOGGER.warning(
-                "Android TV ADB auto-connect attempt %d/12 failed: %s",
-                attempt,
-                message,
-            )
-        await asyncio.sleep(10)
-    _LOGGER.warning("Android TV ADB auto-connect gave up for %s:%s", host, port)
+            _LOGGER.warning("TV unavailable: %s", type(exc).__name__)
+        try:
+            if adb.enabled and adb.host:
+                previous = adb._observed
+                observed = await adb._get_state()
+                if previous != observed:
+                    await app_state.broadcast_state()
+                if observed not in ("device", "unauthorized") and not adb._lock.locked():
+                    await adb.connect(adb.host, adb.port)
+                    await app_state.broadcast_state()
+        except Exception as exc:
+            _LOGGER.debug("ADB unavailable: %s", type(exc).__name__)
+        delay = min(30, delay * 2)
+        await asyncio.sleep(min(10, delay) if app_state.ws_clients else delay)
 
 
-# ---- Lifespan ----
+async def _start_receiver(host):
+    if host:
+        await app_state.connect_to_host(host)
+    else:
+        await _auto_discover_and_connect()
+    if settings.preload_radio:
+        await media.preload_radio_stations()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -119,24 +123,13 @@ async def lifespan(app: FastAPI):
     if settings.demo_mode:
         _LOGGER.info("Demo mode enabled — using mock receiver (no real AVR needed)")
         await app_state.start_demo()
-    elif host:
-        _LOGGER.info("Connecting to configured host %s...", host)
-        await app_state.connect_to_host(host)
-        # Preload radio stations in background
-        from routes.media import preload_radio_stations
-        bg_task = asyncio.create_task(preload_radio_stations())
     else:
-        bg_task = asyncio.create_task(_auto_discover_and_connect())
-
-    android_tv_host = settings.android_tv_host or app_state.android_tv.load_last_host()
-    if android_tv_host:
-        _LOGGER.info("Connecting to Android TV host %s...", android_tv_host)
-        await app_state.android_tv.connect(android_tv_host)
-
-    adb_last_host = app_state.android_adb.load_last_host()
-    if settings.android_tv_adb_enabled and (adb_last_host or android_tv_host):
-        adb_host, adb_port = adb_last_host or (android_tv_host, settings.android_tv_adb_port)
-        adb_task = asyncio.create_task(_auto_connect_adb(adb_host, adb_port))
+        bg_task = asyncio.create_task(_start_receiver(host))
+    if not settings.demo_mode:
+        adb_task = asyncio.create_task(_monitor_tv(
+            settings.android_tv_host or app_state.android_tv.load_last_host(),
+            app_state.android_adb.load_last_host(),
+        ))
 
     yield
 
@@ -153,6 +146,12 @@ async def lifespan(app: FastAPI):
             await adb_task
         except asyncio.CancelledError:
             pass
+    if app_state._calibration_task:
+        app_state._calibration_task.cancel()
+        await asyncio.gather(app_state._calibration_task, return_exceptions=True)
+    if app_state._media_poll_task:
+        app_state._media_poll_task.cancel()
+        await asyncio.gather(app_state._media_poll_task, return_exceptions=True)
     if app_state.heos:
         await app_state.heos.disconnect()
     if app_state.telnet:
@@ -165,7 +164,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Denon Dashboard API",
-    version="1.0.0",
+    version="2.0.0",
     description="Control API for Denon AVR receivers (telnet-only)",
     lifespan=lifespan,
 )
@@ -173,6 +172,18 @@ app = FastAPI(
 # Security headers
 class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
+        if request.method != "OPTIONS":
+            origin = request.headers.get("origin")
+            if origin and request.url.path.startswith("/api/") and origin not in cors_origins and origin != str(request.base_url).rstrip("/"):
+                return JSONResponse({"detail": "Origin rejected"}, status_code=403)
+            if not access.allowed(request):
+                return JSONResponse({"detail": "Sign in as administrator"}, status_code=403)
+            expected = request.headers.get("x-device")
+            if expected:
+                actual = (app_state.android_adb.host if request.url.path.startswith("/api/v1/androidtv/adb")
+                          else getattr(app_state.telnet, "host", None))
+                if expected != actual:
+                    return JSONResponse({"detail": "Device changed. Refresh first."}, status_code=409)
         response: Response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -203,6 +214,7 @@ if cors_origins:
     )
 
 # ---- Include routers ----
+app.include_router(access.router)
 app.include_router(power.router)
 app.include_router(volume.router)
 app.include_router(audio.router)
@@ -218,8 +230,8 @@ app.include_router(androidtv.router)
 async def websocket_endpoint(ws: WebSocket):
     # Validate Origin to prevent Cross-Site WebSocket Hijacking (CSWSH)
     origin = ws.headers.get("origin", "")
-    if cors_origins and "*" not in cors_origins:
-        allowed = any(origin == o or origin.startswith(o) for o in cors_origins)
+    if origin:
+        allowed = origin in cors_origins or origin == str(ws.base_url).replace("ws:", "http:").replace("wss:", "https:").rstrip("/")
         if not allowed and origin:  # allow empty origin (non-browser clients)
             await ws.close(code=4003, reason="Origin not allowed")
             return
@@ -229,12 +241,21 @@ async def websocket_endpoint(ws: WebSocket):
         await ws.close(code=4008, reason="Too many clients")
         return
 
+    if not access.role(ws):
+        await ws.close(code=4003)
+        return
     await ws.accept()
-    app_state.ws_clients.add(ws)
+    queue = asyncio.Queue(maxsize=1)
+    app_state.ws_clients[ws] = queue
+    pump = asyncio.create_task(app_state.stream(ws, queue))
+
+    async def report(error):
+        await asyncio.wait_for(ws.send_json({"event": "command", "error": error}), 2)
+
     _LOGGER.info("WebSocket client connected (%d total)", len(app_state.ws_clients))
     try:
         # Send current state immediately
-        await ws.send_text(json.dumps(app_state.build_status()))
+        queue.put_nowait(json.dumps(app_state.build_status()))
 
         # Per-client rate limiting state
         msg_times: list[float] = []
@@ -242,21 +263,32 @@ async def websocket_endpoint(ws: WebSocket):
         # Keep alive and handle incoming commands
         while True:
             data = await ws.receive_text()
+            if not access.role(ws):
+                await ws.close(code=4003)
+                break
 
             # Rate limit: max WS_MSG_RATE_LIMIT messages per second
             now = time.monotonic()
             msg_times = [t for t in msg_times if now - t < 1.0]
             if len(msg_times) >= WS_MSG_RATE_LIMIT:
-                _LOGGER.debug("WebSocket rate limit exceeded, dropping message")
+                await report("Too many commands")
                 continue
             msg_times.append(now)
 
             try:
                 msg = json.loads(data)
+                if not isinstance(msg, dict):
+                    continue
+                if msg.get("target") and msg["target"] != getattr(app_state.telnet, "host", None):
+                    await report("Receiver changed")
+                    continue
                 cmd = msg.get("command")
+                if access.role(ws) == "control" and (not isinstance(cmd, str) or not re.fullmatch(r"(?:MV|MU|Z2|ZM|PW|SI|MS|CV|PS|SLP|ECO)[A-Z0-9 :?.+/\-]{1,45}", cmd)):
+                    continue
                 if cmd and app_state.telnet:
                     if isinstance(cmd, str) and _COMMAND_RE.fullmatch(cmd):
-                        await app_state.telnet.send(cmd)
+                        if not await app_state.telnet.send(cmd):
+                            await report("Command rejected or receiver offline")
             except json.JSONDecodeError:
                 pass
     except WebSocketDisconnect:
@@ -264,7 +296,9 @@ async def websocket_endpoint(ws: WebSocket):
     except Exception as exc:
         _LOGGER.debug("WebSocket error: %s", exc)
     finally:
-        app_state.ws_clients.discard(ws)
+        app_state.ws_clients.pop(ws, None)
+        pump.cancel()
+        await asyncio.gather(pump, return_exceptions=True)
         _LOGGER.info(
             "WebSocket client disconnected (%d remaining)", len(app_state.ws_clients)
         )

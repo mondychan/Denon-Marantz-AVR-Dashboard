@@ -25,12 +25,15 @@ class AppState:
     def __init__(self) -> None:
         self.telnet: DenonTelnetClient | None = None
         self.heos: HeosClient | None = None
-        self.ws_clients: set[WebSocket] = set()
+        self.ws_clients: dict[WebSocket, asyncio.Queue] = {}
+        self._pending: asyncio.TimerHandle | None = None
+        self.revision = 0
         self.discovering: bool = False
         self.speaker_calibration: dict[str, float] = {}
         self.source_name_cache: dict[str, str] = {}
         self.heos_available_services: set[str] = set()  # HEOS service names from receiver
         self.media_state: dict[str, Any] = {"now_playing": None, "play_state": None}
+        self._calibration_task = None
         self._media_poll_task: asyncio.Task | None = None
         self._lock = asyncio.Lock()
         self.theme_config: dict = {"base": "gold", "overrides": {}}
@@ -204,22 +207,40 @@ class AppState:
             "play_state": self.media_state.get("play_state"),
             "stream_quality": self._detect_stream_quality(),
             "theme_config": self.theme_config,
+            "receiver_ip": getattr(self.telnet, "host", None),
+            "extended": state.get("extended", {}),
+            "revision": self.revision,
             "android_tv": self.android_tv.build_status(),
             "android_adb": self.android_adb.build_status(),
         }
 
     async def broadcast_state(self) -> None:
-        """Broadcast current state to all connected WebSocket clients."""
-        data = self.build_status()
-        msg = json.dumps(data)
-        dead: set[WebSocket] = set()
-        for ws in list(self.ws_clients):  # copy to avoid mutation during iteration
+        if not self.ws_clients or self._pending:
+            return
+        self._pending = asyncio.get_running_loop().call_later(.025, self._publish)
+
+    def _publish(self) -> None:
+        self._pending = None
+        if not self.ws_clients:
+            return
+        self.revision += 1
+        message = json.dumps(self.build_status(), separators=(",", ":"))
+        for queue in self.ws_clients.values():
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait(message)
+
+    async def stream(self, ws: WebSocket, queue: asyncio.Queue) -> None:
+        try:
+            while True:
+                message = await queue.get()
+                await asyncio.wait_for(ws.send_text(message), timeout=5)
+        except Exception:
+            self.ws_clients.pop(ws, None)
             try:
-                await asyncio.wait_for(ws.send_text(msg), timeout=5.0)
+                await ws.close(code=1013)
             except Exception:
-                dead.add(ws)
-        if dead:
-            self.ws_clients.difference_update(dead)
+                pass
 
     async def send(self, cmd: str) -> bool:
         """Send a telnet command, raise if not connected."""
@@ -231,7 +252,11 @@ class AppState:
         """Background task: poll HEOS for now-playing every 5s, broadcast on change."""
         while True:
             try:
-                await asyncio.sleep(5)
+                await asyncio.sleep(5 if self.ws_clients else 30)
+                if self.heos and not self.heos.connected:
+                    await self.heos.connect()
+                    if self.heos.connected:
+                        self.heos_available_services = {s["name"] for s in await self.heos.get_music_sources()}
                 if not self.heos or not self.heos.connected:
                     continue
                 now_playing = await self.heos.get_now_playing()
@@ -266,11 +291,25 @@ class AppState:
         from calibration import fetch_speaker_calibration
 
         async with self._lock:
-            self.speaker_calibration = await fetch_speaker_calibration(host)
+            if self._calibration_task:
+                self._calibration_task.cancel()
+            self.speaker_calibration = {}
+
+            async def calibrate():
+                try:
+                    result = await fetch_speaker_calibration(host)
+                    if self._calibration_task is asyncio.current_task():
+                        self.speaker_calibration = result
+                        await self.broadcast_state()
+                except Exception:
+                    _LOGGER.warning("Calibration unavailable")
+
+            self._calibration_task = asyncio.create_task(calibrate)
 
             # Stop previous media poller
             if self._media_poll_task:
                 self._media_poll_task.cancel()
+                await asyncio.gather(self._media_poll_task, return_exceptions=True)
                 self._media_poll_task = None
 
             if self.telnet:
@@ -283,8 +322,14 @@ class AppState:
             async def _on_state_change(state: dict[str, Any]) -> None:
                 await self.broadcast_state()
 
+            telnet_client.has_clients = lambda: bool(self.ws_clients)
             telnet_client.on_state_change(_on_state_change)
 
+            self.telnet = telnet_client
+            self.heos = None
+            self.media_state = {"now_playing": None, "play_state": None}
+            self.heos_available_services.clear()
+            await self.broadcast_state()
             try:
                 await telnet_client.connect()
                 _LOGGER.info("Telnet connected to %s:%s", host, settings.denon_telnet_port)
@@ -311,7 +356,7 @@ class AppState:
                     _LOGGER.info("HEOS music services: %s", self.heos_available_services)
                 except Exception as exc:
                     _LOGGER.warning("Failed to fetch HEOS music sources: %s", exc)
-                self._media_poll_task = asyncio.create_task(self._poll_media())
+            self._media_poll_task = asyncio.create_task(self._poll_media())
 
         # Notify all connected WebSocket clients that state changed
         await self.broadcast_state()

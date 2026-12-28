@@ -24,11 +24,13 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install backend dependencies
         working-directory: backend
-        run: pip install -r requirements.txt -r requirements-dev.txt
+        run: |
+          pip install --require-hashes -r requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Run backend tests
         working-directory: backend
@@ -41,7 +43,7 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm install
+        run: npm ci
 
       - name: Build frontend
         working-directory: frontend
@@ -90,6 +92,7 @@ jobs:
         uses: docker/build-push-action@v5
         with:
           context: .
+          build-args: REVISION=${{ github.sha }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}

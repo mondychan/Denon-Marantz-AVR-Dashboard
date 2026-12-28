@@ -2,13 +2,13 @@ import { useCallback } from 'react'
 import { DEMO_MODE } from '../demoData'
 import type { PostFn } from '../types'
 
-export function useApi(): { post: PostFn } {
+export function useApi(host?:string): { post: PostFn } {
   const post = useCallback<PostFn>(async (path, body = {}) => {
     if (DEMO_MODE) return { ok: true, status: 200 }
     try {
       const res = await fetch(`/api/v1${path}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(host?{'X-Device':host}:{}) },
         body: JSON.stringify(body),
       })
       if (!res.ok) {
@@ -22,7 +22,7 @@ export function useApi(): { post: PostFn } {
       console.warn(`API ${path} error:`, err)
       return { ok: false, status: 0, error: message }
     }
-  }, [])
+  }, [host])
 
   return { post }
 }

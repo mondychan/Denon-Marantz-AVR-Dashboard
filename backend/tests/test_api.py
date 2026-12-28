@@ -447,6 +447,9 @@ def test_androidtv_adb_build_status_reflects_known_connection(monkeypatch):
     monkeypatch.setattr(app_state.android_adb, "port", 5555)
     monkeypatch.setattr(app_state.android_adb, "serial", "192.168.1.120:5555")
 
+    monkeypatch.setattr(app_state.android_adb, "_observed", None)
+    assert not app_state.android_adb.build_status()["connected"]
+    monkeypatch.setattr(app_state.android_adb, "_observed", "device")
     status = app_state.android_adb.build_status()
     assert status["connected"] is True
     assert status["authorized"] is True

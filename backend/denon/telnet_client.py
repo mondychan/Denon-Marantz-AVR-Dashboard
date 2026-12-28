@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import logging
 import re
 import time
@@ -20,7 +21,7 @@ from .const import (
     TELNET_HEARTBEAT_INTERVAL,
     TELNET_FEEDBACK_POLL_INTERVAL,
     TELNET_MAX_RECONNECT,
-    TELNET_RECONNECT_DELAY,
+
     TELNET_TIMEOUT,
     TONE_0DB,
     VOLUME_0DB,
@@ -53,6 +54,8 @@ class DenonTelnetClient:
         self._shutting_down = False
         self._reconnecting = False
         self._send_lock = asyncio.Lock()
+        self.has_clients = lambda: True
+        self.reconnects = 0
 
         # state
         self.state: dict[str, Any] = {
@@ -122,7 +125,7 @@ class DenonTelnetClient:
             await self._poll_status()
         except Exception as exc:
             _LOGGER.error("Connection failed: %s", exc)
-            self._connected = False
+            await self._handle_disconnect()
             raise
 
     async def disconnect(self) -> None:
@@ -155,6 +158,18 @@ class DenonTelnetClient:
             _LOGGER.warning("Invalid command rejected: %s", command)
             return False
             
+        from config import settings
+        volume = re.fullmatch(r"(MV|Z2)(UP|[0-9]{2}5?)", command)
+        if volume:
+            main = volume[1] == "MV"
+            limit = settings.main_limit if main else settings.zone2_limit
+            value = volume[2]
+            current = self.state.get("volume" if main else "z2_volume")
+            if value == "UP":
+                if limit < 98 and (current is None or current + (0.5 if main else 1) > limit):
+                    return False
+            elif int(value[:2]) + (0.5 if len(value) == 3 else 0) > limit:
+                return False
         if not self._connected or not self._writer:
             _LOGGER.warning("Not connected, cannot send: %s", command)
             return False
@@ -164,12 +179,12 @@ class DenonTelnetClient:
                     _LOGGER.warning("Not connected, cannot send: %s", command)
                     return False
                 self._writer.write(f"{command}\r".encode())
-                await self._writer.drain()
+                await asyncio.wait_for(self._writer.drain(), 3)
                 await asyncio.sleep(COMMAND_INTERVAL)
             return True
         except Exception as exc:
             _LOGGER.error("Send failed (%s): %s", command, exc)
-            asyncio.create_task(self._handle_disconnect())
+            await self._handle_disconnect()
             return False
 
     async def refresh(self) -> None:
@@ -180,7 +195,8 @@ class DenonTelnetClient:
 
     async def _poll_status(self) -> None:
         for cmd in QUERY_COMMANDS:
-            await self.send(cmd)
+            if not await self.send(cmd):
+                break
             await asyncio.sleep(0.08)
 
     async def _listen(self) -> None:
@@ -209,7 +225,8 @@ class DenonTelnetClient:
                             _LOGGER.debug("RX: %s", text)
                             await self._parse(text)
                 except asyncio.TimeoutError:
-                    continue
+                    await self._handle_disconnect()
+                    return
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -235,7 +252,7 @@ class DenonTelnetClient:
         cmds = ("MV?", "MU?")
         while self._connected:
             try:
-                await asyncio.sleep(TELNET_FEEDBACK_POLL_INTERVAL)
+                await asyncio.sleep(TELNET_FEEDBACK_POLL_INTERVAL if self.has_clients() and self.state.get("power") is not False else 30)
                 if not self._connected:
                     return
                 for cmd in cmds:
@@ -247,10 +264,17 @@ class DenonTelnetClient:
                 return
 
     async def _handle_disconnect(self) -> None:
-        if not self._connected and not self._shutting_down:
+        if self._shutting_down:
             return
         _LOGGER.warning("Connection lost to %s", self.host)
         self._connected = False
+        for task in (self._heartbeat_task, self._feedback_poll_task, self._listen_task):
+            if task and task is not asyncio.current_task():
+                task.cancel()
+        if self._writer:
+            self._writer.close()
+        self._writer = None
+        self._reader = None
         await self._notify()
         if not self._shutting_down and not self._reconnecting:
             self._reconnecting = True
@@ -263,8 +287,11 @@ class DenonTelnetClient:
                 attempt += 1
                 _LOGGER.info("Reconnect attempt %d to %s", attempt, self.host)
                 try:
-                    await asyncio.sleep(TELNET_RECONNECT_DELAY)
+                    await asyncio.sleep(min(30, 2 ** min(attempt - 1, 5)) * random.uniform(0.9, 1.1))
                     await self.connect()
+                    if not self._connected:
+                        continue
+                    self.reconnects += 1
                     _LOGGER.info("Reconnected to %s", self.host)
                     return
                 except Exception as exc:
@@ -279,6 +306,16 @@ class DenonTelnetClient:
 
     async def _parse(self, line: str) -> None:
         changed = False
+        option = re.fullmatch(r"(PSDELAY|PSCINEMA EQ|PSLFC|PSDEH|SPPR|Z3) *(ON|OFF|[0-9]{1,3}|LOW|MID|HIGH)", line)
+        if option:
+            key, value = option.groups()
+            options = self.state.setdefault("extended", {})
+            if key == "Z3":
+                key = "Zone 3 power" if value in ("ON", "OFF") else "Zone 3 volume"
+            if options.get(key) != value:
+                options[key] = value
+                await self._notify()
+            return
 
         # Power: PW = system power (on if ANY zone active), ZM = main zone only
         if line == "PWSTANDBY":

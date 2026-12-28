@@ -1,4 +1,6 @@
 .git
+.venv
+.pytest_cache
 node_modules
 __pycache__
 *.pyc

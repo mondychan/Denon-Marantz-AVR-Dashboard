@@ -19,6 +19,7 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
     if (!dragging && volume != null) setLocalVol(volume)
   }, [volume, dragging])
 
+  useEffect(()=>()=>{if(debounceRef.current) clearTimeout(debounceRef.current)},[])
   const displayVol = dragging ? localVol : volume
   const dB = displayVol != null ? (displayVol - 80).toFixed(1) : '—'
 
@@ -27,9 +28,10 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
     setLocalVol(val)
     setDragging(true)
     if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => {
-      post('/volume', { level: val })
-      setDragging(false)
+    debounceRef.current = setTimeout(async () => {
+      const current = debounceRef.current
+      await post('/volume', { level: val })
+      if(current===debounceRef.current) setDragging(false)
     }, 150)
   }, [post])
 

@@ -89,7 +89,7 @@ function IconButton({
         suppressFlash.current = false
         if (repeatTimer.current) scheduleRepeat()
       })
-    }, getRepeatDelay())
+    }, getRepeatDelay() * Math.max(.75,Math.min(1.5,Number(localStorage.repeatSpeed)||1)))
   }
 
   const startRepeat = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -109,10 +109,14 @@ function IconButton({
     window.addEventListener('pointerup', handlePointerUp)
     window.addEventListener('pointercancel', handlePointerUp)
     window.addEventListener('blur', handlePointerUp)
+    document.addEventListener('visibilitychange', handlePointerUp)
     return () => {
       window.removeEventListener('pointerup', handlePointerUp)
       window.removeEventListener('pointercancel', handlePointerUp)
       window.removeEventListener('blur', handlePointerUp)
+      document.removeEventListener('visibilitychange', handlePointerUp)
+      if (repeatTimer.current) clearTimeout(repeatTimer.current)
+      repeatTimer.current = null
     }
   }, [holding])
 
@@ -176,11 +180,13 @@ function RemoteIcon({ type, className = 'w-6 h-6' }: RemoteIconProps) {
 
 function vibrate() {
   try {
-    navigator?.vibrate?.(12)
+    if (localStorage.haptics !== 'off') navigator?.vibrate?.(12)
   } catch {
     // Optional browser capability.
   }
 }
+
+import TvTools from './TvTools'
 
 interface Props {
   state: ReceiverState
@@ -189,6 +195,13 @@ interface Props {
 }
 
 export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAndroidPanel }: Props) {
+  const [desktop,setDesktop]=useState(()=>matchMedia('(min-width:1024px)').matches)
+  useEffect(()=>{
+    const view=matchMedia('(min-width:1024px)')
+    const update=()=>setDesktop(view.matches)
+    view.addEventListener('change',update)
+    return ()=>view.removeEventListener('change',update)
+  },[])
   const tv = (state.android_tv || {}) as any
   const [manualIp, setManualIp] = useState(tv.host || '')
   const [pairCode, setPairCode] = useState('')
@@ -205,7 +218,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   // Auto collapse on first connect, auto expand on disconnect
   const hasConnectedOnce = useRef(false)
   useEffect(() => {
-    if (tv.connected) {
+    if (tv.connected || state.android_adb?.connected) {
       if (!hasConnectedOnce.current) {
         setCardExpanded(false)
         hasConnectedOnce.current = true
@@ -214,7 +227,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
       setCardExpanded(true)
       hasConnectedOnce.current = false
     }
-  }, [tv.connected])
+  }, [tv.connected, state.android_adb?.connected])
   const [toast, setToast] = useState<string | null>(null)
   const [activeFeedback, setActiveFeedback] = useState<{ label: string; state: 'ok' | 'fail' } | null>(null)
   const [adbStatus, setAdbStatus] = useState<AndroidAdbState | null>(state.android_adb || null)
@@ -224,7 +237,6 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     if (!powerConfirm) return undefined
     if (powerCountdown <= 0) {
       setPowerConfirm(false)
-      sendKey(KEYS.power)
       return undefined
     }
     const timer = setTimeout(() => setPowerCountdown(value => value - 1), 1000)
@@ -232,7 +244,8 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   }, [powerConfirm, powerCountdown])
 
   useEffect(() => {
-    setAdbStatus(state.android_adb || null)
+    setAdbStatus(old => old && old.host === state.android_adb?.host && old.connected === state.android_adb?.connected
+      ? old : state.android_adb || null)
   }, [state.android_adb])
 
   const request = async (path: string, body?: any, method = 'POST', options: { trackBusy?: boolean } = {}) => {
@@ -302,7 +315,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   }
   const sendKey = async (key: string, label = key, options: { repeat?: boolean } = {}) => {
     const started = performance.now()
-    const result = await request('/key', { key }, 'POST', { trackBusy: false })
+    const result = await request('/key', { key, mode, target:host }, 'POST', { trackBusy: false })
     const latency = Math.max(1, Math.round(performance.now() - started))
     const ok = Boolean(result)
     setLastCommand({ label, latency, ok })
@@ -319,7 +332,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     const value = text.trim()
     if (!value) return
     const started = performance.now()
-    const ok = await request('/text', { text: value }, 'POST', { trackBusy: false })
+    const ok = await request('/text', { text: value, mode, target:host }, 'POST', { trackBusy: false })
     const latency = Math.max(1, Math.round(performance.now() - started))
     setLastCommand({ label: 'Text input', latency, ok: Boolean(ok) })
     setActiveFeedback({ label: 'Text input', state: ok ? 'ok' : 'fail' })
@@ -342,11 +355,21 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     sendKey(KEYS.power, 'Power')
   }
 
-  const connected = tv.connected
   const adb = (adbStatus || {}) as any
+  const host = tv.host || adb.host || ''
+  const storageKey = 'controlMode:' + host
+  const [modes, setModes] = useState<Record<string,string>>({})
+  const mode = modes[host] || localStorage.getItem(storageKey) || 'auto'
+  const matched = Boolean(host && adb.connected && adb.authorized && host === adb.host)
+  const active = tv.connected && mode !== 'adb' ? 'Remote' : mode !== 'remote' && matched ? 'ADB' : 'Offline'
+  const connected = active !== 'Offline'
+  const setMode = (next:string) => {
+    localStorage.setItem(storageKey,next)
+    setModes(prev=>({...prev,[host]:next}))
+  }
   const needsPairing = tv.pairing
-  const statusLabel = connected ? `Remote ${tv.host || ''}` : tv.pairing ? 'Remote pairing' : tv.host ? 'Remote reconnecting...' : 'Remote disconnected'
-  const statusClass = connected ? 'badge-green' : tv.pairing || tv.host ? 'badge-muted' : 'badge-red'
+  const statusLabel = tv.connected ? `Remote ${tv.host || ''}` : tv.pairing ? 'Remote pairing' : tv.host ? 'Remote reconnecting...' : 'Remote disconnected'
+  const statusClass = tv.connected ? 'badge-green' : tv.pairing || tv.host ? 'badge-muted' : 'badge-red'
   const adbStatusLabel = adb.enabled === false ? 'ADB Disabled' : adb.connected ? 'ADB Connected' : adb.state ? `ADB ${adb.state}` : 'ADB Disconnected'
   const adbStatusClass = adb.connected ? 'badge-green' : adb.enabled === false || adb.state === 'unauthorized' ? 'badge-muted' : 'badge-red'
   const lastError = error || tv.error
@@ -383,10 +406,11 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [connected, powerConfirm])
+  }, [connected, powerConfirm, host, mode])
 
   return (
     <div className="space-y-4 fade-in">
+      <TvTools key={host} host={host} mode={mode} setMode={setMode} active={active} connect={connect} send={sendKey} adb={matched}/>
       {/* Collapsible Status Bar */}
       {!cardExpanded ? (
         <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-denon-border/30 bg-denon-card/30 backdrop-blur-sm">
@@ -398,7 +422,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
               className={`${statusClass} cursor-pointer hover:brightness-110 flex items-center gap-1.5`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-denon-green' : 'bg-denon-red'}`} />
-              Remote: {connected ? 'OK' : 'Off'}
+              Remote: {tv.connected ? 'OK' : 'Off'}
             </button>
             <button
               type="button"
@@ -477,7 +501,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
               >
                 <div className="flex justify-between gap-3">
                   <span className="text-denon-muted">Android TV</span>
-                  <span className={connected ? 'text-denon-green' : tv.host ? 'text-denon-muted' : 'text-denon-red'}>{connected ? 'Connected' : tv.host ? 'Reconnecting...' : 'Disconnected'}</span>
+                  <span className={connected ? 'text-denon-green' : tv.host ? 'text-denon-muted' : 'text-denon-red'}>{tv.connected ? 'Connected' : tv.host ? 'Reconnecting...' : 'Disconnected'}</span>
                 </div>
                 <div className="flex justify-between gap-3">
                   <span className="text-denon-muted">IP</span>
@@ -509,7 +533,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
             )}
           </AnimatePresence>
 
-          {!connected && (
+          {!tv.connected && (
             <div className="mt-5 space-y-4">
               <div className="flex gap-2">
                 <input
@@ -593,7 +617,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 </IconButton>
                 {adb.enabled !== false && (
                   <AndroidTvLiveView
-                    adbConnected={Boolean(adb.connected)}
+                    adbConnected={matched}
                     remoteConnected={connected}
                     onRemoteKey={sendKey}
                     variant="dialogButton"
@@ -674,12 +698,12 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
 
         <div className={`${activeAndroidPanel === 'remote' ? 'hidden' : ''} lg:block`}>
           <div className="lg:hidden">
-            {activeAndroidPanel === 'screen' && <AndroidTvAdbPanel tv={tv} adbStatus={adbStatus} mode="screen" showHeader={false} onRemoteKey={sendKey} onStatusChange={setAdbStatus} />}
-            {activeAndroidPanel === 'apps' && <AndroidTvAdbPanel tv={tv} adbStatus={adbStatus} mode="apps" showHeader={false} onRemoteKey={sendKey} onStatusChange={setAdbStatus} />}
-            {activeAndroidPanel === 'adb' && <AndroidTvAdbPanel tv={tv} adbStatus={adbStatus} mode="adb" onRemoteKey={sendKey} onStatusChange={setAdbStatus} />}
+            {!desktop && activeAndroidPanel === 'screen' && <AndroidTvAdbPanel tv={{...tv,connected}} adbStatus={adbStatus} mode="screen" showHeader={false} onRemoteKey={sendKey} onStatusChange={setAdbStatus} />}
+            {!desktop && activeAndroidPanel === 'apps' && <AndroidTvAdbPanel tv={{...tv,connected}} adbStatus={adbStatus} mode="apps" showHeader={false} onRemoteKey={sendKey} onStatusChange={setAdbStatus} />}
+            {!desktop && activeAndroidPanel === 'adb' && <AndroidTvAdbPanel tv={{...tv,connected}} adbStatus={adbStatus} mode="adb" onRemoteKey={sendKey} onStatusChange={setAdbStatus} />}
           </div>
           <div className="hidden lg:block">
-            <AndroidTvAdbPanel tv={tv} adbStatus={adbStatus} mode="all" onRemoteKey={sendKey} onStatusChange={setAdbStatus} />
+            {desktop && <AndroidTvAdbPanel tv={{...tv,connected}} adbStatus={adbStatus} mode="all" onRemoteKey={sendKey} onStatusChange={setAdbStatus} />}
           </div>
         </div>
       </div>
@@ -701,7 +725,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 </div>
                 <div>
                   <h3 className="text-base font-semibold text-denon-text">Power off Android TV</h3>
-                  <p className="text-xs text-denon-muted mt-0.5">Power command will be sent in {powerCountdown}s.</p>
+                  <p className="text-xs text-denon-muted mt-0.5">Confirmation expires in {powerCountdown}s.</p>
                 </div>
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">

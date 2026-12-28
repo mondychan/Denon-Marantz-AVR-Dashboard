@@ -83,6 +83,9 @@ export interface AndroidAdbState {
 }
 
 export interface ReceiverState {
+  receiver_ip?: string
+  sound_decoder?: string
+  extended?: Record<string,string>
   surround_mode_list?: SurroundModeEntry[]
   connected: boolean
   discovering?: boolean

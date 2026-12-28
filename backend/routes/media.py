@@ -81,7 +81,7 @@ _preload_done = False
 
 async def _cache_browse(cid: str | None = None) -> dict:
     """Browse and cache a single CID. Returns the result."""
-    cache_key = cid or "__root__"
+    cache_key = f"{getattr(app_state.heos, '_host', '')}:{cid or '__root__'}"
     now = time.monotonic()
     if cache_key in _BROWSE_CACHE:
         ts, cached = _BROWSE_CACHE[cache_key]
@@ -89,6 +89,8 @@ async def _cache_browse(cid: str | None = None) -> dict:
             return cached
     result = await app_state.heos.browse_source(TUNEIN_SID, cid)
     if result.get("items"):
+        while len(_BROWSE_CACHE) >= 96:
+            _BROWSE_CACHE.pop(next(iter(_BROWSE_CACHE)))
         _BROWSE_CACHE[cache_key] = (now, result)
     return result
 
@@ -162,7 +164,10 @@ async def radio_search(q: str = ""):
     seen = set()
     all_mids = set()
 
-    for _key, (_, data) in _BROWSE_CACHE.items():
+    for _key, (ts, data) in list(_BROWSE_CACHE.items()):
+        if time.monotonic() - ts >= _CACHE_TTL or not _key.startswith(str(getattr(app_state.heos, "_host", "")) + ":"):
+            _BROWSE_CACHE.pop(_key, None)
+            continue
         for item in data.get("items", []):
             if item.get("playable") != "yes" or not item.get("mid"):
                 continue

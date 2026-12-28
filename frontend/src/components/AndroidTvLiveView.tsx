@@ -94,6 +94,15 @@ export default function AndroidTvLiveView({
   const isMini = variant === 'mini'
   const isDialogButton = variant === 'dialogButton'
   const qualityPreset = SCREENSHOT_PRESETS[quality] || SCREENSHOT_PRESETS.medium
+  const [visible,setVisible] = useState(!document.hidden)
+  const [afterKey,setAfterKey] = useState(false)
+  const [captured,setCaptured] = useState('')
+  const controller = useRef<AbortController|null>(null)
+  useEffect(()=>{
+    const update=()=>{setVisible(!document.hidden); if(document.hidden) controller.current?.abort()}
+    document.addEventListener('visibilitychange',update)
+    return ()=>{document.removeEventListener('visibilitychange',update);controller.current?.abort()}
+  },[])
   const intervalPreset = LIVE_INTERVALS[interval] || LIVE_INTERVALS.balanced
 
   useEffect(() => {
@@ -108,7 +117,7 @@ export default function AndroidTvLiveView({
   }, [adbConnected])
 
   useEffect(() => {
-    if (!live || !adbConnected) return undefined
+    if (!live || !adbConnected || !visible) return undefined
     let cancelled = false
     let timer: number | null = null
 
@@ -128,7 +137,7 @@ export default function AndroidTvLiveView({
       cancelled = true
       if (timer) window.clearTimeout(timer)
     }
-  }, [live, adbConnected, quality, interval])
+  }, [live, adbConnected, quality, interval, visible])
 
   const clearScreenshot = () => {
     if (screenshotRef.current) URL.revokeObjectURL(screenshotRef.current)
@@ -137,7 +146,7 @@ export default function AndroidTvLiveView({
   }
 
   const refreshScreenshot = async (options: { trackBusy?: boolean } = {}) => {
-    if (!adbConnected || busyRef.current) return false
+    if (document.hidden || !adbConnected || busyRef.current) return false
     busyRef.current = true
     if (options.trackBusy !== false) setBusy(true)
     setError(null)
@@ -148,7 +157,8 @@ export default function AndroidTvLiveView({
         quality: String(qualityPreset.quality),
       })
       if (qualityPreset.maxWidth) params.set('max_width', String(qualityPreset.maxWidth))
-      const res = await fetch(`/api/v1/androidtv/adb/screenshot?${params.toString()}`)
+      controller.current=new AbortController()
+      const res = await fetch(`/api/v1/androidtv/adb/screenshot?${params.toString()}`, {signal:AbortSignal.any([controller.current.signal,AbortSignal.timeout(18000)])})
       if (!res.ok) {
         const message = await res.text().catch(() => res.statusText)
         throw new Error(message || `HTTP ${res.status}`)
@@ -158,9 +168,10 @@ export default function AndroidTvLiveView({
       const url = URL.createObjectURL(blob)
       screenshotRef.current = url
       setScreenshotUrl(url)
+      setCaptured(new Date().toLocaleTimeString())
       return true
     } catch (err: any) {
-      setError(err.message)
+      if (!controller.current?.signal.aborted) setError(err.message)
       return false
     } finally {
       busyRef.current = false
@@ -188,6 +199,7 @@ export default function AndroidTvLiveView({
       }
     }
     if (ok && !onRemoteKey) vibrate()
+    if (ok && afterKey && !live) await refreshScreenshot()
   }
 
   const openFullscreen = () => {
@@ -219,6 +231,8 @@ export default function AndroidTvLiveView({
           <option key={id} value={id}>{preset.label}</option>
         ))}
       </select>
+      <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> After key</label>
+      {captured && <time className="text-xs">{captured}</time>}
       <TinyButton disabled={!adbConnected || busy} onClick={() => refreshScreenshot()} className="bg-denon-surface text-denon-text border border-denon-border">
         Screenshot
       </TinyButton>
@@ -348,7 +362,9 @@ export default function AndroidTvLiveView({
 
         {isMini && (
           <div className="mt-2 flex gap-2">
-            <TinyButton disabled={!adbConnected || busy} onClick={() => refreshScreenshot()} className="flex-1 bg-denon-surface text-denon-text border border-denon-border">
+            <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> After key</label>
+      {captured && <time className="text-xs">{captured}</time>}
+      <TinyButton disabled={!adbConnected || busy} onClick={() => refreshScreenshot()} className="flex-1 bg-denon-surface text-denon-text border border-denon-border">
               Refresh
             </TinyButton>
             <TinyButton disabled={!screenshotUrl} onClick={openFullscreen} className="flex-1 bg-denon-gold text-denon-dark">

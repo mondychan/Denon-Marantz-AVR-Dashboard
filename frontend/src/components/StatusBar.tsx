@@ -18,7 +18,7 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
   const isAndroidTv = activeZone === 'androidtv'
   const telnetOk = state.connected
   const androidTvOk = androidTv.connected
-  const power = state.power
+  const power = isAndroidTv ? androidTv.is_on : state.power
   const ok = (isAndroidTv ? androidTvOk : telnetOk) && wsConnected
   const title = isAndroidTv ? (androidTv.device_name || androidTv.device_info?.model || 'Android TV') : deviceName
 

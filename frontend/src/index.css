@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.js";
 
 /* ── Theme CSS variables (overridden at runtime by applyThemeConfig) ── */
 :root {
@@ -11,7 +10,7 @@
   --surface:    #242424;
   --border:     #333333;
   --text:       #E5E5E5;
-  --muted:      #888888;
+  --muted:      #a3a3a3;
 
   /* ── Responsive Remote Sizing & Variables ── */
   --dpad-size: 18rem;
@@ -50,33 +49,33 @@
     background-color: var(--card);
     border-color: color-mix(in srgb, var(--border) 50%, transparent);
   }
-  .btn {
+  .btn, .btn-primary, .btn-ghost, .btn-danger {
     @apply px-4 py-2 rounded-xl font-medium transition-all duration-150
            disabled:opacity-40 disabled:cursor-not-allowed;
   }
   .btn-primary {
-    @apply btn text-denon-dark hover:brightness-110;
+    @apply text-denon-dark hover:brightness-110;
     background: linear-gradient(to right, var(--accent), var(--accent-dim));
     box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 25%, transparent);
   }
   .btn-ghost {
-    @apply btn text-denon-text hover:bg-denon-border;
+    @apply text-denon-text hover:bg-denon-border;
     background-color: color-mix(in srgb, var(--surface) 70%, transparent);
   }
   .btn-danger {
-    @apply btn bg-denon-red/20 text-denon-red hover:bg-denon-red/30;
+    @apply bg-denon-red/20 text-denon-red hover:bg-denon-red/30;
   }
-  .badge {
+  .badge, .badge-green, .badge-red, .badge-muted {
     @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium;
   }
   .badge-green {
-    @apply badge bg-denon-green/10 text-denon-green border border-denon-green/20;
+    @apply bg-denon-green/10 text-denon-green border border-denon-green/20;
   }
   .badge-red {
-    @apply badge bg-denon-red/10 text-denon-red border border-denon-red/20;
+    @apply bg-denon-red/10 text-denon-red border border-denon-red/20;
   }
   .badge-muted {
-    @apply badge bg-denon-surface text-denon-muted;
+    @apply bg-denon-surface text-denon-muted;
   }
 }
 
@@ -280,3 +279,17 @@ select {
     height: 1.75rem;
   }
 }
+
+.toolbox { font-size: .82rem; padding: .65rem .85rem; border: 1px solid var(--border); border-radius: 1rem; background:var(--card); overflow-wrap:anywhere; }
+.toolbox summary {cursor:pointer;color:var(--muted);font-weight:550;line-height:1.75rem}
+.toolbox details[open]>*+*, .toolbox[open]>*+* {margin-top:.65rem}
+.toolbox button,.toolbox select,.toolbox input:not([type=checkbox]){background:var(--surface);border:1px solid var(--border);padding:.55rem .65rem;border-radius:.7rem;max-width:100%;min-height:40px}
+.toolbox button:hover,.toolbox a {color:var(--accent)}
+.toolbox button:disabled{opacity:.5}
+.toolbox input[type=checkbox]{accent-color:var(--accent)}
+.speaker-layout{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;gap:.45rem;margin-bottom:1.25rem;background:linear-gradient(180deg,var(--surface),transparent);padding:.65rem;border-radius:1rem}
+.speaker-layout button{color:var(--accent);font-size:.77rem;min-height:48px;width:100%;border-radius:.7rem;border:1px solid var(--border);background:var(--card)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:not(:disabled){cursor:pointer}
+@media (max-width:480px){.toolbox{padding:.5rem .65rem}.toolbox button{min-height:44px}.remote-card-layout{--remote-gap:.6rem;--remote-card-padding:.75rem}.remote-row-btn{min-height:44px}}
+@media(prefers-reduced-motion:reduce){*,*::after,*::before{transition-duration:0s!important;animation-duration:0s!important}}

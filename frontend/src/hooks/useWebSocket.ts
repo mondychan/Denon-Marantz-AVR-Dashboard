@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import { DEMO_MODE, DEMO_STATE, applyDemoCommand } from '../demoData'
 import type { ReceiverState, SendCommandFn } from '../types'
 
-const RECONNECT_DELAY = 3000
+const RECONNECT_DELAY = 800
 
 export function useWebSocket(): {
   state: ReceiverState | null
@@ -16,7 +16,11 @@ export function useWebSocket(): {
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastJsonRef = useRef<string | null>(null)
 
+  const retries = useRef(0)
+  const target = useRef<string | undefined>(undefined)
   const connect = useCallback(() => {
+    if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
+    if (wsRef.current) return
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const host = window.location.host
     const url = `${proto}//${host}/api/v1/ws`
@@ -25,6 +29,9 @@ export function useWebSocket(): {
     wsRef.current = ws
 
     ws.onopen = () => {
+      if(wsRef.current!==ws) return
+      retries.current=0
+      lastJsonRef.current=null
       setWsConnected(true)
       if (reconnectTimer.current) {
         clearTimeout(reconnectTimer.current)
@@ -34,17 +41,24 @@ export function useWebSocket(): {
 
     ws.onmessage = (e: MessageEvent<string>) => {
       try {
-        if (e.data !== lastJsonRef.current) {
+        if (wsRef.current===ws && e.data !== lastJsonRef.current) {
+          const value = JSON.parse(e.data)
+          if (value.event) {
+            if(value.error) window.dispatchEvent(new CustomEvent('dashboard-error',{detail:value.error}))
+            return
+          }
+          target.current = value.receiver_ip
           lastJsonRef.current = e.data
-          setState(JSON.parse(e.data) as ReceiverState)
+          setState(value as ReceiverState)
         }
       } catch { /* ignore malformed frames */ }
     }
 
     ws.onclose = () => {
+      if(wsRef.current!==ws) return
       setWsConnected(false)
       wsRef.current = null
-      reconnectTimer.current = setTimeout(connect, RECONNECT_DELAY)
+      reconnectTimer.current = setTimeout(connect, Math.min(30000, RECONNECT_DELAY * 2 ** Math.min(retries.current++,6)) + Math.random()*300)
     }
 
     ws.onerror = () => { ws.close() }
@@ -52,9 +66,21 @@ export function useWebSocket(): {
 
   useEffect(() => {
     if (DEMO_MODE) return
+    const resume=()=>{
+      if(document.hidden) return
+      const old=wsRef.current
+      wsRef.current=null
+      old?.close()
+      connect()
+    }
+    window.addEventListener('online',resume)
+    document.addEventListener('visibilitychange',resume)
     connect()
     return () => {
+      window.removeEventListener('online',resume)
+      document.removeEventListener('visibilitychange',resume)
       wsRef.current?.close()
+      wsRef.current=null
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current)
     }
   }, [connect])
@@ -65,7 +91,7 @@ export function useWebSocket(): {
       return
     }
     if (wsRef.current?.readyState === WebSocket.OPEN) {
-      wsRef.current.send(JSON.stringify({ command }))
+      wsRef.current.send(JSON.stringify({ command, target:target.current }))
     }
   }, [])
 

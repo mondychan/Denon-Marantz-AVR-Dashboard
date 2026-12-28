@@ -7,6 +7,8 @@ import json
 import logging
 import os
 import re
+import time
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +46,18 @@ class AndroidTvAdbClient:
         self.serial: str | None = None
         self.last_error: str | None = None
         self._lock = asyncio.Lock()
+        self._status_lock = asyncio.Lock()
+        self._capture_lock = asyncio.Lock()
+        self._frame = None
+        self._frame_time = 0.0
+        self._observed = None
+        self._details = {}
+        self._diagnostics = {}
+        self._last_diag = 0.0
+        self._last_check = 0.0
+        self.capture_ms = 0
+        self.convert_ms = 0
+        self.operations = 0
 
     @property
     def statefile(self) -> Path:
@@ -73,6 +87,10 @@ class AndroidTvAdbClient:
             self.host = host
             self.port = port
             self.serial = serial
+            self._observed = None
+            self._details = {}
+            self._frame = None
+            self._last_diag = 0.0
             self._save_last_host()
             if "unable" in out.lower() or "failed" in out.lower():
                 self.last_error = out.strip() or "ADB connect failed"
@@ -107,13 +125,20 @@ class AndroidTvAdbClient:
             self._delete_last_host()
         self.host = None
         self.serial = None
+        self._observed = None
+        self._frame = None
         return self.build_status(connected=False, authorized=False)
 
     async def status(self) -> dict[str, Any]:
+        async with self._status_lock:
+            async with self._lock:
+                return await self._status()
+
+    async def _status(self) -> dict[str, Any]:
         base = self.build_status()
         if not self.enabled:
             return base
-        available = await self._adb_available()
+        available = bool(self.serial) or await self._adb_available()
         base["adb_available"] = available
         if not available:
             return base
@@ -124,10 +149,21 @@ class AndroidTvAdbClient:
         authorized = state == "device"
         base.update({"state": state, "connected": connected, "authorized": authorized})
         if connected:
+            async def details_cached():
+                if not self._details:
+                    self._details = await self.device_details()
+                return self._details
+
+            async def diagnostics_cached():
+                if time.monotonic() - self._last_diag >= 60 or not self._last_diag:
+                    self._diagnostics = await self.diagnostics()
+                    self._last_diag = time.monotonic()
+                return self._diagnostics
+
             details, current_app, diagnostics = await asyncio.gather(
-                self._safe_status_part(self.device_details(), {}),
+                self._safe_status_part(details_cached(), {}),
                 self._safe_status_part(self.current_app(), {"package": None, "activity": None, "name": None}),
-                self._safe_status_part(self.diagnostics(), {}),
+                self._safe_status_part(diagnostics_cached(), {}),
             )
             base.update(details)
             base["current_app"] = current_app
@@ -140,8 +176,8 @@ class AndroidTvAdbClient:
         connected: bool | None = None,
         authorized: bool | None = None,
     ) -> dict[str, Any]:
-        known_connected = bool(self.serial) if connected is None else connected
-        known_authorized = bool(self.serial) if authorized is None else authorized
+        known_connected = bool(self.serial and self._observed == "device") if connected is None else connected
+        known_authorized = bool(self.serial and self._observed == "device") if authorized is None else authorized
         return {
             "enabled": self.enabled,
             "adb_available": None,
@@ -150,7 +186,7 @@ class AndroidTvAdbClient:
             "serial": self.serial,
             "connected": known_connected,
             "authorized": known_authorized,
-            "state": "device" if known_connected else None,
+            "state": "device" if known_connected else self._observed,
             "model": None,
             "android_version": None,
             "build": None,
@@ -285,7 +321,7 @@ class AndroidTvAdbClient:
         if "\r" in text or "\n" in text:
             raise ValueError("Text must be a single line")
         encoded = self._encode_input_text(text)
-        await self._shell("input", "text", encoded)
+        await self._shell("input", "text", shlex.quote(encoded))
         return {"ok": True}
 
     async def power_action(self, action: str) -> dict[str, Any]:
@@ -310,11 +346,33 @@ class AndroidTvAdbClient:
         quality: int = 60,
     ) -> bytes:
         self._require_connected()
-        data = await self._adb_bytes("-s", self._serial(), "exec-out", "screencap", "-p", timeout=15)
+        serial = self._serial()
+        async with self._capture_lock:
+            if serial != self.serial:
+                raise AdbError("TV changed")
+            start = time.monotonic()
+            if self._frame is None or start - self._frame_time >= .45:
+                frame = await self._adb_bytes("-s", serial, "exec-out", "screencap", "-p", timeout=15)
+                if self.serial != serial:
+                    raise AdbError("TV changed")
+                self._frame = frame
+                self._frame_time = time.monotonic()
+                asyncio.get_running_loop().call_later(.5, self._expire_frame, self._frame_time)
+                self.capture_ms = round((self._frame_time - start) * 1000)
+            before = time.monotonic()
+            result = await self._resize(self._frame, image_format, max_width, quality)
+            self.convert_ms = round((time.monotonic() - before) * 1000)
+            return result
+
+    def _expire_frame(self, timestamp):
+        if timestamp == self._frame_time:
+            self._frame = None
+
+    async def _resize(self, data, image_format, max_width, quality):
         normalized_format = image_format.lower()
         if normalized_format == "png" and not max_width:
             return data
-        return self._convert_screenshot(
+        return await asyncio.to_thread(self._convert_screenshot,
             data,
             image_format=normalized_format,
             max_width=max_width,
@@ -322,6 +380,24 @@ class AndroidTvAdbClient:
         )
 
     async def _get_state(self) -> str | None:
+        serial = self.serial
+        result = await self._probe()
+        if self.serial != serial:
+            return None
+        self._observed = result
+        self._last_check = time.monotonic()
+        return result
+
+    async def input_key(self, host: str, code: int):
+        async with self._lock:
+            if not host or self.host != host or self.serial != f"{host}:{self.port}":
+                raise AdbError("Wrong ADB target")
+            if time.monotonic() - self._last_check > 2 or self._observed != "device":
+                if await self._get_state() != "device":
+                    raise AdbError("ADB not connected or unauthorized")
+            await self._shell("input", "keyevent", str(code))
+
+    async def _probe(self) -> str | None:
         if not self.serial:
             return None
         try:
@@ -372,6 +448,7 @@ class AndroidTvAdbClient:
 
     async def _adb_bytes(self, *args: str, timeout: float = 8) -> bytes:
         self._require_enabled()
+        self.operations += 1
         env = os.environ.copy()
         self.storage_dir.mkdir(parents=True, exist_ok=True)
         android_home = self.storage_dir / ".android"
@@ -392,8 +469,14 @@ class AndroidTvAdbClient:
             raise AdbError(self.last_error)
         try:
             stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        except asyncio.CancelledError:
+            if proc.returncode is None:
+                proc.kill()
+            await proc.communicate()
+            raise
         except asyncio.TimeoutError:
-            proc.kill()
+            if proc.returncode is None:
+                proc.kill()
             await proc.communicate()
             raise AdbError("ADB command timed out")
         if proc.returncode != 0:

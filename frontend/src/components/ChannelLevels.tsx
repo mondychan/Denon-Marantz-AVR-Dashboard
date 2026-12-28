@@ -72,6 +72,13 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
           Reset All
         </button>
       </div>
+      <div className="speaker-layout">
+        <div className="col-span-3 uppercase text-xs tracking-widest text-denon-muted">Screen</div>
+        {['FL','C','FR','SL','SW','SR','SBL','SW2','SBR'].map(ch=><div key={ch}>{channels[ch]!=null &&
+          <button title={channelNames[ch]} onClick={()=>document.getElementById('speaker-'+ch)?.focus()}>
+            {ch}<br/><strong>{effectiveDb(ch,localLevels[ch]??channels[ch])} dB</strong>
+          </button>}</div>)}
+      </div>
       <div className="space-y-3">
         {entries.map(([ch, serverVal]) => {
           const val = localLevels[ch] ?? serverVal
@@ -93,7 +100,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
                 </div>
               </div>
               <input
-                type="range"
+                id={"speaker-"+ch} type="range"
                 min={38} max={62} step={1}
                 value={val}
                 onChange={(e) => handleChange(ch, e.target.value)}
