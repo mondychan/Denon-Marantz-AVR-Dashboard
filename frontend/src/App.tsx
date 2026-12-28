@@ -141,7 +141,7 @@ export default function App() {
         activeZone={zone}
       />
 
-      <DashboardSettings/>
+      {zone!=='androidtv'&&<DashboardSettings/>}
       {/* Zone selector — hidden on mobile (bottom nav takes over) */}
       <div className="hidden sm:flex gap-0 mb-5 bg-denon-card/50 rounded-2xl p-1.5 border border-denon-border/50 backdrop-blur-sm">
         <motion.button
@@ -332,6 +332,7 @@ export default function App() {
               activeAndroidPanel={activeAndroidPanel}
               setActiveAndroidPanel={setActiveAndroidPanel}
             /></Suspense>
+            <div className="mt-4"><DashboardSettings/></div>
           </motion.div>
         )}
       </AnimatePresence>

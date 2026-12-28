@@ -19,7 +19,9 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
   const telnetOk = state.connected
   const androidTvOk = androidTv.connected
   const power = isAndroidTv ? androidTv.is_on : state.power
-  const ok = (isAndroidTv ? androidTvOk : telnetOk) && wsConnected
+  const adb = state.android_adb
+  const adbOk = adb?.connected && adb.authorized && (!androidTv.host || androidTv.host === adb.host)
+  const ok = (isAndroidTv ? androidTvOk || adbOk : telnetOk) && wsConnected
   const title = isAndroidTv ? (androidTv.device_name || androidTv.device_info?.model || 'Android TV') : deviceName
 
   return (
@@ -38,7 +40,7 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
               animate={ok ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
               transition={ok ? PULSE : undefined}
             />
-            {ok ? 'Connected' : 'Disconnected'}
+            {ok ? (isAndroidTv && !androidTvOk ? 'ADB online' : 'Connected') : 'Disconnected'}
             <motion.div
               animate={{ rotate: expanded ? 180 : 0 }}
               transition={SPRING}
@@ -76,22 +78,22 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
             transition={FAST}
             className="mt-2 p-3 bg-denon-surface/50 rounded-xl border border-denon-border/50 text-xs space-y-1.5"
           >
-            <div className="flex justify-between">
+            {!isAndroidTv && <div className="flex justify-between">
               <span className="text-denon-muted">Receiver IP</span>
               <span className="text-denon-text font-mono">{receiverIp ?? '—'}</span>
-            </div>
+            </div>}
             {isAndroidTv && (
               <div className="flex justify-between">
                 <span className="text-denon-muted">Android TV IP</span>
                 <span className="text-denon-text font-mono">{androidTv.host || '—'}</span>
               </div>
             )}
-            <div className="flex justify-between">
+            {!isAndroidTv && <div className="flex justify-between">
               <span className="text-denon-muted">Telnet Connection</span>
               <span className={telnetOk ? 'text-denon-green' : 'text-denon-red'}>
                 {telnetOk ? '● Connected' : '● Disconnected'}
               </span>
-            </div>
+            </div>}
             {isAndroidTv && (
               <div className="flex justify-between">
                 <span className="text-denon-muted">Android TV Remote</span>

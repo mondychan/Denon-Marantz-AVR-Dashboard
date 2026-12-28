@@ -381,6 +381,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       const tag = target?.tagName?.toLowerCase()
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || tag === 'button' && ['Enter',' '].includes(event.key)) return
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return
 
       const shortcuts: Record<string, [string, string]> = {
@@ -410,7 +411,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   }, [connected, powerConfirm, host, mode])
 
   return (
-    <div className="space-y-4 fade-in">
+    <div className="space-y-2 sm:space-y-4 fade-in">
       <TvTools key={host} host={host} mode={mode} setMode={setMode} active={active} connect={connect} send={sendKey} adb={matched}/>
       {/* Collapsible Status Bar */}
       {!cardExpanded ? (
@@ -422,7 +423,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
               onClick={() => setCardExpanded(true)}
               className={`${statusClass} cursor-pointer hover:brightness-110 flex items-center gap-1.5`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${connected ? 'bg-denon-green' : 'bg-denon-red'}`} />
+              <span className={`w-1.5 h-1.5 rounded-full ${tv.connected ? 'bg-denon-green' : 'bg-denon-red'}`} />
               Remote: {tv.connected ? 'OK' : 'Off'}
             </button>
             <button
@@ -475,7 +476,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 onClick={() => setDetailsOpen(open => !open)}
                 className={`${statusClass} cursor-pointer hover:brightness-110 flex items-center gap-1.5`}
               >
-                <span className={`w-2 h-2 rounded-full ${connected ? 'bg-denon-green' : tv.pairing || tv.host ? 'bg-denon-muted' : 'bg-denon-red'}`} />
+                <span className={`w-2 h-2 rounded-full ${tv.connected ? 'bg-denon-green' : tv.pairing || tv.host ? 'bg-denon-muted' : 'bg-denon-red'}`} />
                 {statusLabel}
                 <svg className={`w-3 h-3 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
               </button>
