@@ -132,3 +132,11 @@ async def test_real_receiver_lifecycle(monkeypatch):
                 await asyncio.gather(state._media_poll_task, return_exceptions=True)
             if state.telnet:
                 await state.telnet.disconnect()
+
+
+def test_tls_proxy_origin():
+    from main import trusted_origin
+    assert trusted_origin("https://dashboard.test", "dashboard.test", False)
+    assert trusted_origin("http://dashboard.test:8181", "dashboard.test:8181", False)
+    assert not trusted_origin("https://dashboard.test.invalid", "dashboard.test", False)
+    assert not trusted_origin("http://dashboard.test", "dashboard.test", True)

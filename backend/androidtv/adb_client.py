@@ -603,7 +603,7 @@ class AndroidTvAdbClient:
         return None
 
     def _encode_input_text(self, text: str) -> str:
-        if not text.isascii():
+        if not text.isascii() or not text.isprintable():
             raise ValueError("ADB text requires ASCII. Use Remote for accented characters.")
         return text.replace(" ", "%s")
 

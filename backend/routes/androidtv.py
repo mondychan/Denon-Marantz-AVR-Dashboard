@@ -169,7 +169,7 @@ def transport(req: Target):
     tv, adb = app_state.android_tv, app_state.android_adb
     if req.mode != "remote" and not req.target:
         raise HTTPException(400, "Select a TV first")
-    if req.mode != "adb" and req.target and tv.host and req.target != tv.host:
+    if req.target and tv.host and req.target != tv.host:
         raise HTTPException(409, "Remote target changed. Select the TV again.")
     if req.mode == "adb" or (req.mode == "auto" and not tv.connected):
         if not adb.enabled or not adb.serial or req.target != adb.host:

@@ -5,7 +5,6 @@ import asyncio
 import random
 import logging
 import re
-import time
 from typing import Any, Callable, Coroutine
 
 from .const import (

@@ -47,7 +47,15 @@ async def _auto_discover_and_connect() -> None:
         await app_state.broadcast_state()
         try:
             devices = await discover_receivers(timeout=5.0)
+            if len(devices) > 1:
+                _LOGGER.warning("Multiple receivers detected. Select a receiver explicitly.")
+                app_state.discovering = False
+                await app_state.broadcast_state()
+                return
             if devices:
+                if app_state.telnet:
+                    app_state.discovering = False
+                    return
                 host = devices[0]["ip"]
                 _LOGGER.info("Auto-discovered receiver at %s (%s)", host, devices[0].get("model"))
                 app_state.discovering = False
@@ -187,11 +195,17 @@ app = FastAPI(
 )
 
 # Security headers
+def trusted_origin(origin: str, host: str, secure: bool) -> bool:
+    # HTTPS proxies can terminate TLS before the private HTTP hop.
+    return (not origin or origin in cors_origins or origin == f"https://{host}"
+            or (not secure and origin == f"http://{host}"))
+
+
 class _SecurityHeadersMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         if request.method != "OPTIONS":
             origin = request.headers.get("origin")
-            if origin and request.url.path.startswith("/api/") and origin not in cors_origins and origin != str(request.base_url).rstrip("/"):
+            if request.url.path.startswith("/api/") and not trusted_origin(origin, request.headers.get("host", ""), request.url.scheme == "https"):
                 return JSONResponse({"detail": "Origin rejected"}, status_code=403)
             if not access.allowed(request):
                 return JSONResponse({"detail": "Sign in as administrator"}, status_code=403)
@@ -248,8 +262,7 @@ async def websocket_endpoint(ws: WebSocket):
     # Validate Origin to prevent Cross-Site WebSocket Hijacking (CSWSH)
     origin = ws.headers.get("origin", "")
     if origin:
-        scheme = "https" if ws.url.scheme == "wss" else "http"
-        allowed = origin in cors_origins or origin == f"{scheme}://{ws.headers.get('host')}"
+        allowed = trusted_origin(origin, ws.headers.get("host", ""), ws.url.scheme == "wss")
         if not allowed and origin:  # allow empty origin (non-browser clients)
             _LOGGER.warning("Rejected WebSocket origin %r (host %r)", origin[:150], ws.headers.get("host"))
             await ws.close(code=4003, reason="Origin not allowed")
