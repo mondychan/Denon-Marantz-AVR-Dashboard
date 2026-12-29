@@ -1315,6 +1315,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/androidtv/adb/apps/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Androidtv Adb Favorites */
+        get: operations["androidtv_adb_favorites_api_v1_androidtv_adb_apps_favorites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/androidtv/adb/apps/launch": {
         parameters: {
             query?: never;
@@ -1775,6 +1792,15 @@ export interface components {
              * @default false
              */
             discovering: boolean;
+        };
+        /** LaunchRequest */
+        LaunchRequest: {
+            /** Package */
+            package: string;
+            /** Activity */
+            activity?: string | null;
+            /** Target */
+            target?: string | null;
         };
         /** LinkRequest */
         LinkRequest: {
@@ -4046,6 +4072,26 @@ export interface operations {
             };
         };
     };
+    androidtv_adb_favorites_api_v1_androidtv_adb_apps_favorites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     androidtv_adb_launch_app_api_v1_androidtv_adb_apps_launch_post: {
         parameters: {
             query?: never;
@@ -4055,7 +4101,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AndroidTvAdbAppRequest"];
+                "application/json": components["schemas"]["LaunchRequest"];
             };
         };
         responses: {

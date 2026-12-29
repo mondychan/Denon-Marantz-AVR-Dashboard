@@ -238,6 +238,7 @@ class AppState:
             "receiver_ip": getattr(self.telnet, "host", None),
             "extended": state.get("extended", {}),
             "revision": self.revision,
+            "schema_version": 1,
             "tv_profiles": registry.snapshot(),
             "android_tv": self.android_tv.build_status(),
             "android_adb": self.android_adb.build_status(),

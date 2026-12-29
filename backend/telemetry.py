@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import math
+import os
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -39,9 +40,12 @@ def usage():
         seconds = int(stats["usage_usec"]) / 1e6
         memory = int((cg / "memory.current").read_text())
         mem = dict(line.split() for line in (cg / "memory.stat").read_text().splitlines())
-        return seconds, round(max(0, memory-int(mem.get("inactive_file", 0))) / 1048576, 2), "cgroup"
+        extra={key+"_mib":round(int(mem.get(key,0))/1048576,2) for key in ("anon","file")}
+        extra["total_mib"]=round(memory/1048576,2)
+        extra["processes"]=sum(p.name.isdigit() for p in Path("/proc").iterdir())
+        return seconds, round(max(0, memory-int(mem.get("inactive_file", 0))) / 1048576, 2), "cgroup", extra
     except (OSError, KeyError, ValueError):
-        return time.process_time(), None, "process"
+        return time.process_time(), None, "process", {}
 
 
 async def monitor():
@@ -49,7 +53,9 @@ async def monitor():
     root = logging.getLogger()
     root.addHandler(handler)
     previous = time.monotonic()
-    cpu, _, _ = usage()
+    from androidtv.registry import registry
+    from state import app_state
+    cpu, _, _, _ = await asyncio.to_thread(usage)
     try:
         while True:
             start = time.monotonic()
@@ -57,8 +63,13 @@ async def monitor():
             now = time.monotonic()
             latency["event_loop"].append(round(max(0, now-start-1)*1000, 2))
             if now - previous >= 60 or not samples:
-                current, memory, source = await asyncio.to_thread(usage)
-                samples.append({"at": int(time.time()), "cpu": round(max(0,current-cpu)*100/(now-previous), 2),
+                current, memory, source, extra = await asyncio.to_thread(usage)
+                clients=[obj.android_adb for obj in registry.devices.values()]
+                lag=sorted(list(latency["event_loop"])[-60:])
+                extra.update(websockets=len(app_state.ws_clients),adb_calls=sum(c.operations for c in clients),
+                             viewers=sum(len(c.preview.listeners) for c in clients),
+                             lag_p95_ms=lag[math.ceil(.95*len(lag))-1])
+                samples.append({**extra,"at": int(time.time()), "cpu": round(max(0,current-cpu)*100/(now-previous), 2),
                                 "memory": memory, "source": source, "tasks": len(asyncio.all_tasks())})
                 previous, cpu = now, current
     finally:
@@ -73,5 +84,5 @@ def report():
             summary[key] = {"samples": len(data), "avg": round(sum(data)/len(data),2),
                             "p50": data[(len(data)-1)//2], "p95": data[math.ceil(.95*len(data))-1],
                             "max": data[-1]}
-    return {"history": list(samples), "events": list(reversed(events)),
+    return {"revision":os.getenv("DASHBOARD_REVISION","dev"),"history": list(samples), "events": list(reversed(events)),
             "latency": summary, "counts": dict(counts)}

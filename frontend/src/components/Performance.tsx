@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 
-type Sample={at:number;cpu:number;memory:number|null;tasks:number;source:string}
+type Sample={at:number;cpu:number;memory:number|null;tasks:number;source:string;anon_mib?:number;file_mib?:number;processes?:number;viewers?:number;websockets?:number}
 type Report={
   history:Sample[]
   events:{at:number;name:string;count:number}[]
@@ -42,6 +42,7 @@ export default function Performance(){
     document.addEventListener('visibilitychange',read)
     return ()=>{clearInterval(timer);controller.abort();document.removeEventListener('visibilitychange',read)}
   },[open])
+  const last=data?.history[data.history.length-1]
   return <details onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>Performance &amp; events</summary>
     {error}
@@ -51,6 +52,8 @@ export default function Performance(){
         <Chart data={data.history} field="cpu"/>
         {data.history.some(s=>s.memory!=null)&&<Chart data={data.history} field="memory"/>}
       </div>
+      {last&&<p>{last.tasks} async tasks · {last.websockets} sockets · {last.viewers} video viewers</p>}
+      {last?.anon_mib!=null&&<p>{last.processes} processes · {last.anon_mib} MiB anonymous · {last.file_mib} MiB file cache</p>}
       <div className="overflow-auto"><table className="w-full text-right text-xs">
         <thead><tr><th className="text-left">Time (ms)</th><th>Avg</th><th>P50</th><th>P95</th><th>Max</th></tr></thead>
         <tbody>{Object.entries(data.latency).map(([name,value])=><tr key={name}>

@@ -60,6 +60,11 @@ class AndroidTvAdbClient:
         self._diagnostics = {}
         self._last_diag = 0.0
         self._last_check = 0.0
+        self._verified_at = None
+        self._probes = {}
+        self.wakeup=asyncio.Event()
+        self.manual_off=(self.storage_dir/"disconnected").exists()
+        self._connection_lock=asyncio.Lock()
         self.capture_ms = 0
         self.convert_ms = 0
         self.operations = 0
@@ -86,6 +91,20 @@ class AndroidTvAdbClient:
         return None
 
     async def connect(self, host: str, port: int | None = None) -> dict[str, Any]:
+        async with self._connection_lock:
+            self._require_enabled()
+            (self.storage_dir/"disconnected").unlink(missing_ok=True)
+            self.manual_off=False
+            return await self._connect(host,port)
+
+    async def recover(self,host,port):
+        async with self._connection_lock:
+            if (self.manual_off or self.host!=host or self.port!=port or
+                    self._observed in {"device","unauthorized","identity_unverified"}):
+                return
+            await self._connect(host,port)
+
+    async def _connect(self, host: str, port: int | None = None) -> dict[str, Any]:
         self._require_enabled()
         port = port or self.default_port
         serial = f"{host}:{port}"
@@ -95,6 +114,7 @@ class AndroidTvAdbClient:
             self.port = port
             self.serial = serial
             self._observed = None
+            self._verified_at=None
             self._apps_cache = None
             self._details = {}
             self._frame = None
@@ -116,14 +136,14 @@ class AndroidTvAdbClient:
         serial = f"{host}:{port}"
         async with self._lock:
             out = await self._adb("pair", serial, pair_code, timeout=20)
-            if "success" not in out.lower() and "paired" not in out.lower():
-                self.last_error = out.strip() or "ADB pairing failed"
+            if not out.strip().lower().startswith(("successfully paired", "paired to")):
+                self.last_error = "ADB pairing failed"
                 raise AdbError(self.last_error)
             self.last_error = None
         return {"ok": True, "host": host, "pair_port": port}
 
     async def disconnect(self, *, clear_host: bool = False) -> dict[str, Any]:
-        async with self._lock:
+        async with self._connection_lock, self._lock:
             return await self._disconnect(clear_host)
 
     async def _disconnect(self, clear_host):
@@ -134,6 +154,9 @@ class AndroidTvAdbClient:
             except Exception as exc:
                 self.last_error = str(exc)
         if clear_host:
+            self.manual_off=True
+            self.storage_dir.mkdir(parents=True,exist_ok=True)
+            (self.storage_dir/"disconnected").touch()
             self._delete_last_host()
         self.host = None
         self.serial = None
@@ -159,7 +182,7 @@ class AndroidTvAdbClient:
         state = await self._get_state()
         connected = state == "device"
         authorized = state == "device"
-        base.update({"state": state, "connected": connected, "authorized": authorized})
+        base.update({"state": state, "connected": connected, "authorized": authorized, "verified_at": self._verified_at})
         if connected:
             async def details_cached():
                 if not self._details:
@@ -199,6 +222,8 @@ class AndroidTvAdbClient:
             "connected": known_connected,
             "authorized": known_authorized,
             "state": "device" if known_connected else self._observed,
+            "auto_connect":not self.manual_off,
+            "verified_at":self._verified_at if self.serial else None,
             "model": None,
             "android_version": None,
             "build": None,
@@ -292,7 +317,16 @@ class AndroidTvAdbClient:
         self._apps_cache = (time.monotonic() + 180, result)
         return result
 
-    async def launch_app(self, package: str, activity: str | None = None) -> dict[str, Any]:
+    def favorite_apps(self):
+        return [{"package": pkg, "name": self._display_name(pkg)}
+                for pkg in sorted(self._load_favorites())]
+
+    async def launch_app(self, package: str, activity: str | None = None, target: str | None = None):
+        async with self._lock:
+            await self._check_target(target or self.host or "")
+            return await self._launch_app(package, activity)
+
+    async def _launch_app(self, package: str, activity: str | None) -> dict[str, Any]:
         self._require_connected()
         self._validate_package(package)
         if activity:
@@ -474,7 +508,25 @@ class AndroidTvAdbClient:
                 return False
 
     async def _get_state(self) -> str | None:
-        serial = self.serial
+        serial=self.serial
+        if not serial:
+            return None
+        if serial not in self._probes:
+            self._probes[serial]=[asyncio.create_task(self._observe(serial)),0]
+        shared=self._probes[serial]
+        task=shared[0]
+        shared[1]+=1
+        try:
+            return await asyncio.shield(task)
+        finally:
+            shared[1]-=1
+            if not shared[1]:
+                del self._probes[serial]
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task,return_exceptions=True)
+
+    async def _observe(self,serial: str) -> str | None:
         result = await self._probe()
         if self.serial != serial:
             return None
@@ -484,19 +536,23 @@ class AndroidTvAdbClient:
         if self.serial != serial:
             return None
         self._observed = result
+        self._verified_at=int(time.time())
         self._last_check = time.monotonic()
         return result
 
+    async def _check_target(self, host: str):
+        if not host or self.host != host or self.serial != f"{host}:{self.port}":
+            raise AdbError("Wrong ADB target")
+        if time.monotonic() - self._last_check > 2 or self._observed != "device":
+            if await self._get_state() != "device":
+                raise AdbError("ADB not connected or unauthorized")
+        elif not await self.verify_identity(self.serial):
+            self._observed = "identity_unverified"
+            raise AdbError("TV identity unavailable or changed")
+
     async def input_key(self, host: str, code: int):
         async with self._lock:
-            if not host or self.host != host or self.serial != f"{host}:{self.port}":
-                raise AdbError("Wrong ADB target")
-            if not await self.verify_identity(self.serial):
-                self._observed = "identity_unverified"
-                raise AdbError("TV identity unavailable or changed")
-            if time.monotonic() - self._last_check > 2 or self._observed != "device":
-                if await self._get_state() != "device":
-                    raise AdbError("ADB not connected or unauthorized")
+            await self._check_target(host)
             await self._shell("input", "keyevent", str(code))
 
     async def _probe(self) -> str | None:
@@ -518,6 +574,8 @@ class AndroidTvAdbClient:
         last_state: str | None = None
         while asyncio.get_running_loop().time() < deadline:
             last_state = await self._get_state()
+            if last_state in ("unauthorized","identity_unverified"):
+                raise AdbError("Accept the debugging prompt on the TV" if last_state=="unauthorized" else "Verify TV identity")
             if last_state == "device":
                 self.last_error = None
                 return True
@@ -587,7 +645,10 @@ class AndroidTvAdbClient:
             await proc.communicate()
             raise AdbError("ADB command timed out")
         if proc.returncode != 0:
-            message = stderr.decode(errors="replace").strip() or stdout.decode(errors="replace").strip()
+            if args[:1] == ("pair",) or args[2:5] == ("shell", "input", "text"):
+                message = "ADB pairing failed" if args[0] == "pair" else "ADB text input failed"
+            else:
+                message = stderr.decode(errors="replace").strip() or stdout.decode(errors="replace").strip()
             self.last_error = message or f"ADB exited with {proc.returncode}"
             raise AdbError(self.last_error)
         telemetry.observe("adb",started)

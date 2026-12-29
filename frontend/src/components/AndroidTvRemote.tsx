@@ -1,7 +1,9 @@
 import {t} from '../locale'
+import FavoriteApps from "./FavoriteApps"
 import CustomKeys from "./CustomKeys"
-import {useTvFetch} from './TvProfiles'
-import React, { useEffect, useRef, useState } from 'react'
+import {useTvRequests} from '../hooks/useTvRequests'
+import IconButton from './RemoteButton'
+import { useEffect, useRef, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import AndroidTvAdbPanel from './AndroidTvAdbPanel'
 import AndroidTvLiveView from './AndroidTvLiveView'
@@ -28,132 +30,6 @@ const KEYS: Record<string, string> = {
   stop: 'MEDIA_STOP',
   next: 'MEDIA_NEXT',
   prev: 'MEDIA_PREVIOUS',
-}
-
-interface IconButtonProps {
-  label: string
-  children: React.ReactNode
-  className?: string
-  disabled?: boolean
-  onClick?: (meta?: { repeat?: boolean }) => Promise<any> | any
-  repeat?: boolean
-  feedbackState?: 'ok' | 'fail' | null
-}
-
-function IconButton({
-  label,
-  children,
-  className = '',
-  disabled,
-  onClick,
-  repeat = false,
-  feedbackState = null,
-}: IconButtonProps) {
-  const repeatTimer = useRef<number | null>(null)
-  const repeatedPointer = useRef(false)
-  const suppressFlash = useRef(false)
-  const repeatCount = useRef(0)
-  const [feedback, setFeedback] = useState<'ok' | 'fail' | null>(null)
-  const [holding, setHolding] = useState(false)
-
-  const getRepeatDelay = () => {
-    if (repeatCount.current < 4) return 320
-    if (repeatCount.current < 10) return 220
-    if (repeatCount.current < 20) return 150
-    return 95
-  }
-
-  const flash = (ok: boolean) => {
-    if (suppressFlash.current) return
-    setFeedback(ok ? 'ok' : 'fail')
-    setTimeout(() => setFeedback(null), 180)
-  }
-
-  const run = async (meta: { repeat?: boolean } = {}) => {
-    const result = await onClick?.(meta)
-    flash(result !== false)
-    return result
-  }
-
-  const stopRepeat = () => {
-    if (repeatTimer.current) {
-      clearTimeout(repeatTimer.current)
-      repeatTimer.current = null
-    }
-    repeatCount.current = 0
-    setHolding(false)
-  }
-
-  const scheduleRepeat = () => {
-    repeatTimer.current = window.setTimeout(() => {
-      repeatCount.current += 1
-      suppressFlash.current = true
-      run({ repeat: true }).finally(() => {
-        suppressFlash.current = false
-        if (repeatTimer.current) scheduleRepeat()
-      })
-    }, getRepeatDelay() * Math.max(.75,Math.min(1.5,Number(localStorage.repeatSpeed)||1)))
-  }
-
-  const startRepeat = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!repeat || disabled || document.hidden) return
-    e.preventDefault()
-    stopRepeat()
-    e.currentTarget.setPointerCapture?.(e.pointerId)
-    repeatedPointer.current = true
-    setHolding(true)
-    run()
-    scheduleRepeat()
-  }
-
-  useEffect(() => {
-    if (!holding) return undefined
-    const handlePointerUp = () => stopRepeat()
-    window.addEventListener('pointerup', handlePointerUp)
-    window.addEventListener('pointercancel', handlePointerUp)
-    window.addEventListener('blur', handlePointerUp)
-    document.addEventListener('visibilitychange', handlePointerUp)
-    return () => {
-      window.removeEventListener('pointerup', handlePointerUp)
-      window.removeEventListener('pointercancel', handlePointerUp)
-      window.removeEventListener('blur', handlePointerUp)
-      document.removeEventListener('visibilitychange', handlePointerUp)
-      if (repeatTimer.current) clearTimeout(repeatTimer.current)
-      repeatTimer.current = null
-    }
-  }, [holding])
-
-  const handleClick = async () => {
-    if (repeat && repeatedPointer.current) {
-      repeatedPointer.current = false
-      return
-    }
-    await run()
-  }
-
-  return (
-    <motion.button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={handleClick}
-      onPointerDown={repeat ? startRepeat : undefined}
-      onPointerUp={repeat ? stopRepeat : undefined}
-      onPointerLeave={repeat ? stopRepeat : undefined}
-      onPointerCancel={repeat ? stopRepeat : undefined}
-      onLostPointerCapture={repeat ? stopRepeat : undefined}
-      className={`flex items-center justify-center border border-denon-border/70 bg-denon-surface/70 text-denon-text transition-[background-color,filter,box-shadow] hover:brightness-110 active:brightness-90 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:brightness-100 ${
-        holding || (feedbackState || feedback) === 'ok'
-          ? 'ring-2 ring-denon-green/70 bg-denon-green/15'
-          : (feedbackState || feedback) === 'fail'
-            ? 'ring-2 ring-denon-red/80 bg-denon-red/15'
-            : ''
-      } ${className}`}
-    >
-      {children}
-    </motion.button>
-  )
 }
 
 interface RemoteIconProps {
@@ -198,7 +74,7 @@ interface Props {
 }
 
 export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAndroidPanel }: Props) {
-  const tvFetch=useTvFetch()
+  const {devices,setDevices,busy,error,request,scan}=useTvRequests()
   const [desktop,setDesktop]=useState(()=>matchMedia('(min-width:1024px)').matches)
   useEffect(()=>{
     const view=matchMedia('(min-width:1024px)')
@@ -210,9 +86,6 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   const [manualIp, setManualIp] = useState(tv.host || '')
   const [pairCode, setPairCode] = useState('')
   const [text, setText] = useState('')
-  const [devices, setDevices] = useState<{ name: string; ip: string }[] | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
   const [powerConfirm, setPowerConfirm] = useState(false)
   const [powerCountdown, setPowerCountdown] = useState(10)
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -250,46 +123,9 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   }, [powerConfirm, powerCountdown])
 
   useEffect(() => {
-    setAdbStatus(old => old && old.host === state.android_adb?.host && old.connected === state.android_adb?.connected
-      ? old : state.android_adb || null)
+    setAdbStatus(old => old && old.host === state.android_adb?.host && old.connected === state.android_adb?.connected && old.state===state.android_adb?.state && old.verified_at===state.android_adb?.verified_at && old.last_error===state.android_adb?.last_error
+      ? old : old?.host && old.host===state.android_adb?.host && old.connected && state.android_adb.connected ? {...old,verified_at:state.android_adb.verified_at} : state.android_adb || null)
   }, [state.android_adb])
-
-  const request = async (path: string, body?: any, method = 'POST', options: { trackBusy?: boolean } = {}) => {
-    const trackBusy = options.trackBusy !== false
-    if (trackBusy) setBusy(path)
-    setError(null)
-    try {
-      const res = await tvFetch(`/api/v1/androidtv${path}`, {
-        method,
-        headers: method === 'POST' ? { 'Content-Type': 'application/json' } : undefined,
-        body: method === 'POST' ? JSON.stringify(body || {}) : undefined,
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`)
-      return data
-    } catch (err: any) {
-      setError(err.message)
-      return null
-    } finally {
-      if (trackBusy) setBusy(null)
-    }
-  }
-
-  const scan = async () => {
-    setBusy('scan')
-    setError(null)
-    try {
-      const res = await tvFetch('/api/v1/androidtv/discover')
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`)
-      setDevices(data.devices || [])
-      if ((data.devices || []).length === 0) setError('No Android TV devices found.')
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setBusy(null)
-    }
-  }
 
   const connect = async (host = manualIp) => {
     const result = await request('/connect', { host })
@@ -324,7 +160,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     const result = await request('/key', { key, mode, target:host }, 'POST', { trackBusy: false })
     const latency = Math.max(1, Math.round(performance.now() - started))
     const ok = Boolean(result)
-    setLastCommand({ label, latency, ok })
+    setLastCommand({ label:result?.transport?label+' · '+result.transport:label, latency, ok })
     if (!options.repeat) {
       setActiveFeedback({ label, state: ok ? 'ok' : 'fail' })
       if (feedbackTimer.current) clearTimeout(feedbackTimer.current)
@@ -427,8 +263,9 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   return (
     <div className="space-y-2 sm:space-y-4 fade-in">
       {connected&&!desktop&&activeAndroidPanel==='remote'&&<button className="btn-ghost w-full min-h-12" onClick={()=>focusRemote(true)}>{t('Compact remote')}</button>}
+      {matched&&activeAndroidPanel==='remote'&&<FavoriteApps key={'apps'+host} host={host}/>}
       {host&&<CustomKeys key={'keys'+host} host={host} disabled={!connected} send={sendKey}/>}
-      <TvTools key={host} host={host} mode={mode} setMode={setMode} active={active} connect={connect} send={sendKey} adb={matched}/>
+      <TvTools pair={startPairing} key={host} host={host} mode={mode} setMode={setMode} active={active} connect={connect} send={sendKey} adb={matched}/>
       {/* Collapsible Status Bar */}
       {!cardExpanded ? (
         <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-denon-border/30 bg-denon-card/30 backdrop-blur-sm">

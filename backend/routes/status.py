@@ -232,6 +232,7 @@ async def metrics():
         "conversion_ms": adb.convert_ms,
         "main_limit": settings.main_limit,
         "zone2_limit": settings.zone2_limit,
+        "zone3_limit": settings.zone3_limit,
     }
 
 

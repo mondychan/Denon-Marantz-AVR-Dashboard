@@ -339,13 +339,27 @@ async def test_androidtv_connect_autoconnects_adb(monkeypatch):
     monkeypatch.setattr(app_state.android_adb, "enabled", True)
     monkeypatch.setattr(app_state.android_adb, "default_port", 5555)
     monkeypatch.setattr(app_state.android_adb, "load_last_host", lambda: None)
-    monkeypatch.setattr(app_state.android_adb, "connect", adb_connect)
+    from main import _watch_adb
+    adb=app_state.android_adb
+    monkeypatch.setattr(adb,"host",None)
+    monkeypatch.setattr(adb,"manual_off",False)
+    monkeypatch.setattr(adb,"_observed",None)
+    monkeypatch.setattr(adb,"wakeup",asyncio.Event())
+    monkeypatch.setattr(adb,"_connect",adb_connect)
+    watcher=asyncio.create_task(_watch_adb(adb))
+    await asyncio.sleep(0)
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         resp = await ac.post("/api/v1/androidtv/connect", json={"host": "192.168.1.120"})
     assert resp.status_code == 200
-    await asyncio.sleep(0)
+    try:
+        async with asyncio.timeout(1):
+            while not adb_connect.await_count:
+                await asyncio.sleep(.01)
+    finally:
+        watcher.cancel()
+        await asyncio.gather(watcher,return_exceptions=True)
     remote_connect.assert_called_once_with("192.168.1.120")
     adb_connect.assert_called_once_with("192.168.1.120", 5555)
 
@@ -536,7 +550,7 @@ async def test_androidtv_adb_launch_app(monkeypatch):
             json={"package": "org.xbmc.kodi", "activity": ".Splash"},
         )
     assert resp.status_code == 200
-    launch_app.assert_called_once_with("org.xbmc.kodi", ".Splash")
+    launch_app.assert_called_once_with("org.xbmc.kodi", ".Splash", None)
 
 
 @pytest.mark.asyncio

@@ -239,7 +239,13 @@ class AndroidTvRemoteClient:
         assert self.remote is not None
         try:
             await self.remote.async_connect()
-            self.remote.keep_reconnecting(self._on_invalid_auth)
+            active = self.remote
+
+            def invalid_auth():
+                if active is self.remote:
+                    self._on_invalid_auth()
+
+            active.keep_reconnecting(invalid_auth)
             self.connected = True
             self.available = True
             self.paired = True

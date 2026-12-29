@@ -222,7 +222,7 @@ export default function AndroidTvAdbPanel({
   const recentKey='recentApps:'+status?.host
   const [recent,setRecent]=useState<AppEntry[]>(()=>JSON.parse(localStorage.getItem(recentKey)||'[]'))
   const launchApp = async (app: AppEntry) => {
-    const ok = await request('/apps/launch', { package: app.package, activity: app.activity }, 'POST', { trackBusy: false })
+    const ok = await request('/apps/launch', { target:status?.host, package: app.package, activity: app.activity }, 'POST', { trackBusy: false })
     if (ok){
       const next=[app,...recent.filter(item=>item.package!==app.package)].slice(0,6)
       setRecent(next)
@@ -429,6 +429,8 @@ export default function AndroidTvAdbPanel({
             <Info label="Ping" value={diagnostics.ping === true ? 'OK' : diagnostics.ping === false ? 'Fail' : '-'} />
             <Info label="Storage" value={storage ? `${formatKb(storage.available_kb)} free` : '-'} />
             <Info label="Used" value={storage?.used_percent} />
+            <Info label="Last check" value={status?.verified_at?new Date(status.verified_at*1000).toLocaleTimeString():'—'}/>
+            <Info label="Auto connect" value={status?.auto_connect===false?'Off':'On'}/>
             <Info label="Last error" value={diagnostics.last_error || status?.last_error || '-'} />
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -462,7 +464,9 @@ export default function AndroidTvAdbPanel({
           <Info label="Ping" value={diagnostics.ping === true ? 'OK' : diagnostics.ping === false ? 'Fail' : '-'} />
           <Info label="Storage" value={storage ? `${formatKb(storage.available_kb)} free` : '-'} />
           <Info label="Used" value={storage?.used_percent} />
-          <Info label="Last error" value={diagnostics.last_error || status?.last_error || '-'} />
+          <Info label="Last check" value={status?.verified_at?new Date(status.verified_at*1000).toLocaleTimeString():'—'}/>
+            <Info label="Auto connect" value={status?.auto_connect===false?'Off':'On'}/>
+            <Info label="Last error" value={diagnostics.last_error || status?.last_error || '-'} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <TinyButton disabled={!connected} onClick={() => runPower('wake')} className="bg-denon-surface text-denon-text border border-denon-border">

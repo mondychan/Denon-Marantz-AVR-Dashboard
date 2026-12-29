@@ -6,6 +6,20 @@ on:
 permissions:
   contents: read
 jobs:
+  container:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag dashboard-audit:local .
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: dashboard-audit:local
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
   packages:
     runs-on: ubuntu-latest
     steps:

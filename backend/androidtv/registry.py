@@ -63,8 +63,10 @@ class Registry:
             default_port=settings.android_tv_adb_port)
         tv.host = tv.load_last_host()
         saved = adb.load_last_host()
-        if saved and (not tv.host or saved[0] == tv.host):
+        if saved and not adb.manual_off and (not tv.host or saved[0] == tv.host):
             adb.host, adb.port = saved
+        elif tv.host and adb.enabled and not adb.manual_off:
+            adb.host=tv.host
         self.devices[key] = SimpleNamespace(
             android_tv=tv, android_adb=adb, sleep_timer=None, sleep_end=None,
             broadcast_state=root.broadcast_state, input_lock=asyncio.Lock())
@@ -95,8 +97,7 @@ class Registry:
     async def close(self, key):
         obj = self.devices.pop(key)
         self.labels.pop(key)
-        tasks = [task for task in (self.tasks.pop(key, None), obj.sleep_timer,
-                 getattr(obj.android_adb, "_reconnect_task", None)) if task]
+        tasks = [task for task in (self.tasks.pop(key, None), obj.sleep_timer) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

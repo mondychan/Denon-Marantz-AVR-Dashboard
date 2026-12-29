@@ -5,15 +5,16 @@ import { useState, useRef, useEffect } from 'react'
 type Report = {
   control: boolean; pairing: boolean; authorized: boolean; enabled: boolean | null
   version?: string; hint: string; temperature?: number; uptime?: string
+  installed?:boolean; remote_connected?:boolean; adb_state?:string; reason?:string
   pairing_saved?:boolean; paired?:boolean; network?:Record<string,number>; load?:string[]
   memory?: { MemTotal?: number; MemAvailable?: number }
 }
 type Props = {
   host: string; mode: string; setMode: (m:string)=>void; active: string
-  connect: (host:string)=>unknown; send: (key:string)=>unknown; adb: boolean
+  pair:(host:string)=>unknown; connect: (host:string)=>unknown; send: (key:string)=>unknown; adb: boolean
 }
 
-export default function TvTools({ host, mode, setMode, active, connect, send, adb }:Props) {
+export default function TvTools({ host, mode, setMode, active, pair, connect, send, adb }:Props) {
   const tvFetch=useTvFetch()
   const [timer,setTimer]=useState('')
   function updateTimer(data:{timer?:[string,number]}){
@@ -37,6 +38,7 @@ export default function TvTools({ host, mode, setMode, active, connect, send, ad
       const data=await r.json()
       if(!r.ok) throw Error(data.detail)
       if(!action) setResults(data)
+      else if(action==='enable')await check()
       setMessage(action?'Sent to '+host:'')
     } catch(e) {setMessage(String(e))}
   }
@@ -54,13 +56,15 @@ export default function TvTools({ host, mode, setMode, active, connect, send, ad
         <div className="flex flex-wrap gap-2">
           <button onClick={()=>check()}>{t('Run diagnostics')}</button><button onClick={()=>connect(host)}>{t('Reconnect')}</button>
           {adb&&<><button onClick={()=>check('wake')}>{t('Wake TV')}</button><button onClick={()=>check('store')}>{t('Open Google Play')}</button></>}
+          {results?.pairing&&!results.remote_connected&&<button onClick={()=>pair(host)}>Start pairing</button>}
+          {adb&&mode!=='adb'&&<button onClick={()=>setMode('adb')}>Use ADB only</button>}
           {results?.enabled===false&&adb&&<button onClick={()=>confirm('Enable Remote Service on '+host+'?')&&check('enable')}>Enable Remote Service</button>}
         </div>
         {results && <div className="space-y-1">
           <strong className="text-denon-gold">{results.hint}</strong>
-          <p>Remote Service {results.version || 'unknown'} · {results.enabled==null?'unverified':results.enabled?'enabled':'disabled'}</p>
-          <p>6466 {results.control?'open':'closed'} · 6467 {results.pairing?'open':'closed'} · ADB {results.authorized?'authorized':'unavailable'}</p>
-          <p>Remote v2 · {results.paired?'Paired':results.pairing_saved?'Pairing files saved · waiting for verification':'Pairing not confirmed'}</p>
+          <p>Remote Service {results.version || 'unknown'} · {results.installed===false?'not installed':results.enabled==null?'unverified':results.enabled?'enabled':'disabled'}</p>
+          <p>6466 {results.control?'open':'closed'} · 6467 {results.pairing?'open':'closed'} · ADB {results.authorized?'authorized':results.adb_state||'unavailable'}</p>
+          <p>Remote v2 · {results.remote_connected?'Connected':results.paired?'Paired':results.pairing_saved?'Pairing files saved · waiting for verification':'Pairing not confirmed'}</p>
           {results.load&&<p>CPU load · 1 / 5 / 15 min · {results.load.join(' / ')}</p>}
           {results.network&&<p>{Object.entries(results.network).map(([k,v])=>v+' '+k).join(' · ')}</p>}
           {results.memory?.MemTotal && <p>Free {results.memory.MemAvailable} / {results.memory.MemTotal} MiB · {Math.floor(Number(results.uptime)/3600)} h uptime {results.temperature!=null&&'· '+results.temperature+' °C'}</p>}

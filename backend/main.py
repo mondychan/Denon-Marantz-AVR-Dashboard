@@ -103,9 +103,9 @@ async def _monitor_tv(host, saved):
     tv, adb = app_state.android_tv, app_state.android_adb
     if host:
         tv.host = host
-    if saved and (not host or saved[0] == host):
+    if saved and not adb.manual_off and (not host or saved[0] == host):
         adb.host, adb.port = saved
-    elif host and adb.enabled:
+    elif host and adb.enabled and not adb.manual_off:
         adb.host = host
     await _watch_profile(tv, adb)
 
@@ -127,21 +127,33 @@ async def _watch_remote(tv):
 
 
 async def _watch_adb(adb):
-    delay = 1
+    delay=1
     while True:
+        adb.wakeup.clear()
+        observed=None
+        previous=adb._observed
+        previous_error=adb.last_error
         try:
-            if adb.enabled and adb.host:
-                previous = adb._observed
-                observed = await adb._get_state()
-                if previous != observed:
+            if adb.enabled and adb.host and not adb.manual_off:
+                host,port=adb.host,adb.port
+                observed=await adb._get_state()
+                if previous!=observed:
                     await app_state.broadcast_state()
-                if observed not in ("device", "unauthorized", "identity_unverified") and not adb._lock.locked():
-                    await adb.connect(adb.host, adb.port)
-                    await app_state.broadcast_state()
+                if observed not in ("device","unauthorized","identity_unverified"):
+                    await adb.recover(host,port)
         except Exception as exc:
             _LOGGER.debug("ADB unavailable: %s", type(exc).__name__)
-        await asyncio.sleep(min(10, delay) if app_state.ws_clients else delay)
-        delay = min(30, delay * 2 if delay!=8 else 15)
+        if observed!=adb._observed or previous_error!=adb.last_error:
+            await app_state.broadcast_state()
+        if adb._observed=="device":
+            delay=1
+        interval=(10 if app_state.ws_clients else 30) if adb._observed=="device" or not adb.host else delay
+        try:
+            await asyncio.wait_for(adb.wakeup.wait(),interval)
+            delay=1
+        except TimeoutError:
+            if adb._observed!="device":
+                delay=min(30,delay*2 if delay!=8 else 15)
 
 
 async def _start_receiver(host):
@@ -213,10 +225,6 @@ async def lifespan(app: FastAPI):
             await registry.close(key)
     if app_state.sleep_timer:
         app_state.sleep_timer.cancel()
-    pending_adb = getattr(app_state.android_adb, "_reconnect_task", None)
-    if pending_adb:
-        pending_adb.cancel()
-        await asyncio.gather(pending_adb, return_exceptions=True)
     if app_state._calibration_task:
         app_state._calibration_task.cancel()
         await asyncio.gather(app_state._calibration_task, return_exceptions=True)
@@ -235,7 +243,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Denon Dashboard API",
-    version="2.0.0",
+    version="2.1.0",
     description="Control API for Denon AVR receivers (telnet-only)",
     lifespan=lifespan,
 )

@@ -44,7 +44,7 @@ async def test_changed_identity_blocks_key(tmp_path):
     adb = AndroidTvAdbClient(enabled=True, storage_dir=str(tmp_path))
     adb.host = "192.168.10.5"
     adb.serial = adb.host+":5555"
-    adb._adb = AsyncMock(side_effect=["00112233", "44556677"])
+    adb._adb = AsyncMock(side_effect=["00112233", "device", "44556677"])
     adb._shell = AsyncMock()
     assert await adb.verify_identity(adb.serial)
     with pytest.raises(AdbError):

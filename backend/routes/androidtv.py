@@ -17,6 +17,7 @@ from androidtvremote2 import CannotConnect, ConnectionClosed, InvalidAuth
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
+from androidtv.diagnostics import guidance, package_state
 from androidtv.discovery import discover_android_tvs
 import access
 from fastapi import Depends, Request
@@ -246,12 +247,14 @@ async def remote_diagnostics(target: str):
     host = _validate_lan_ip(target)
     control, pairing = await asyncio.gather(*(port_available(host, p) for p in (6466, 6467)))
     version, enabled, memory, uptime, temperature = None, None, None, None, None
-    authorized = False
+    installed = None
+    adb_state = "disabled" if not adb.enabled else "offline"
     network = {}
     load = None
     async with adb._lock:
-        if adb.enabled and adb.host == host and await adb._get_state() == "device":
-            authorized = True
+        if adb.enabled and adb.host == host:
+            adb_state = await adb._get_state() or "offline"
+        if adb_state=="device":
             package, mem, up, temp, stats, wifi = await asyncio.gather(*(
                 adb._safe_status_part(adb._shell(*args), "") for args in (
                     ("dumpsys", "package", REMOTE_PACKAGE), ("cat", "/proc/meminfo"),
@@ -263,23 +266,19 @@ async def remote_diagnostics(target: str):
                 match = re.search(pattern,wifi,re.I)
                 if match:
                     network[label]=int(match[1])
-            found = re.search(r"versionName=([0-9.]+)", package)
-            version = found[1] if found else None
-            user = re.search(r"User 0:.*?installed=(true|false).*?enabled=(\d+)", package)
-            if user:
-                enabled = user[1] == "true" and user[2] in ("0", "1")
+            installed,enabled,version=package_state(package)
             memory = {k: int(v)//1024 for k, v in re.findall(r"(MemTotal|MemAvailable):\s+(\d+)", mem)}
             uptime = up.split()[0] if up else None
             if temp.strip().isdigit():
                 temperature = int(temp.strip()) / (1000 if int(temp.strip()) > 1000 else 1)
     saved = (tv.host==host and tv.load_last_host()==host
              and (tv.storage_dir/"cert.pem").is_file() and (tv.storage_dir/"key.pem").is_file())
-    hint = ("TV unreachable. Check power and network before pairing again" if not (control or pairing or authorized) else
-            "Enable Remote Service" if enabled is False else
-            "Update Remote Service in Google Play" if version and int(version.split(".")[0]) < 5 else
-            "Check Remote Service and network" if not control or not pairing else
-            "Ready" if tv.host == host and tv.connected else "Connect or start pairing")
-    return dict(host=host, control=control, pairing=pairing, authorized=authorized, network=network, load=load, paired=tv.paired, pairing_saved=saved,
+    connected=tv.host==host and tv.connected
+    reason,hint=guidance(installed=installed, enabled=enabled, version=version, adb_state=adb_state,
+                         control=control, pairing=pairing, connected=connected,
+                         requires_pairing=tv.error=="Pairing required")
+    return dict(host=host, control=control, pairing=pairing, authorized=adb_state=="device", installed=installed, reason=reason,
+                remote_connected=connected, adb_state=adb_state, network=network, load=load, paired=tv.paired, pairing_saved=saved,
                 version=version, enabled=enabled, memory=memory, uptime=uptime, temperature=temperature, hint=hint)
 
 
@@ -334,10 +333,6 @@ async def androidtv_adb_pair(req: AndroidTvAdbPairRequest):
 
 @router.post("/adb/disconnect")
 async def androidtv_adb_disconnect():
-    task = getattr(app_state.android_adb, "_reconnect_task", None)
-    if task:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
     status = await _adb_call(app_state.android_adb.disconnect(clear_host=True))
     await app_state.broadcast_state()
     return status
@@ -358,9 +353,19 @@ async def androidtv_adb_apps(refresh: bool = False):
     return {"apps": await _adb_call(app_state.android_adb.list_apps(refresh=refresh))}
 
 
+@router.get("/adb/apps/favorites")
+async def androidtv_adb_favorites():
+    adb = app_state.android_adb
+    return {"host": adb.host, "apps": adb.favorite_apps()}
+
+
+class LaunchRequest(AndroidTvAdbAppRequest):
+    target: str | None = Field(None, min_length=1, max_length=80)
+
+
 @router.post("/adb/apps/launch")
-async def androidtv_adb_launch_app(req: AndroidTvAdbAppRequest):
-    return await _adb_call(app_state.android_adb.launch_app(req.package, req.activity))
+async def androidtv_adb_launch_app(req: LaunchRequest):
+    return await _adb_call(app_state.android_adb.launch_app(req.package, req.activity, req.target))
 
 
 @router.post("/adb/apps/force-stop")
@@ -455,28 +460,13 @@ async def _adb_call(awaitable):
 
 async def _try_adb_autoconnect(host: str) -> None:
     adb = app_state.android_adb
-    if not adb.enabled:
+    if not adb.enabled or adb.manual_off or adb.host not in (None,host):
         return
-    saved = adb.load_last_host()
-    port = saved[1] if saved and saved[0] == host else adb.default_port
-
-    async def _connect() -> None:
-        for attempt in range(1, 4):
-            if app_state.android_tv.host and app_state.android_tv.host != host:
-                return
-            try:
-                status = await adb.connect(host, port)
-                if status.get("connected"):
-                    await app_state.broadcast_state()
-                    return
-            except Exception as exc:
-                _LOGGER.debug("ADB auto-connect to %s attempt %d failed: %s", host, attempt, exc)
-            await asyncio.sleep(5)
-
-    previous = getattr(adb, "_reconnect_task", None)
-    if previous:
-        previous.cancel()
-    adb._reconnect_task = asyncio.create_task(_connect())
+    if not adb.host:
+        saved=adb.load_last_host()
+        adb.host=host
+        adb.port=saved[1] if saved and saved[0]==host else adb.default_port
+    adb.wakeup.set()
 
 
 class LinkRequest(BaseModel):

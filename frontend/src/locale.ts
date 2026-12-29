@@ -1,4 +1,5 @@
 const cs:Record<string,string>={
+  'Favorite apps':'Oblíbené aplikace','Launch':'Spustit',
   'Compact remote':'Kompaktní ovladač','Close':'Zavřít',
   'Controls':'Ovládání','Speakers':'Reproduktory','Audio':'Zvuk','Audio / EQ':'Zvuk / EQ',
   'Main Zone':'Hlavní zóna','Zone 2':'Zóna 2','Zones 2 / 3':'Zóny 2 / 3',

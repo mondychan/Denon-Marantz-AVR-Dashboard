@@ -57,9 +57,6 @@ async def relocate(item, devices):
         async with adb._lock,tv._lock:
             if tv.connected or tv.pairing or adb.host!=old or adb._observed=="device":
                 return
-            pending=getattr(adb,"_reconnect_task",None)
-            if pending:
-                pending.cancel()
             if item.sleep_timer:
                 item.sleep_timer.cancel()
                 item.sleep_end=None

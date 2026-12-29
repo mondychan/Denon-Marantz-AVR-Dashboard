@@ -53,6 +53,11 @@ export function useWebSocket(): {
             if(value.error) window.dispatchEvent(new CustomEvent('dashboard-error',{detail:value.error}))
             return
           }
+          if(value.schema_version!=null&&value.schema_version!==1){
+            window.dispatchEvent(new CustomEvent('dashboard-error',{detail:'Update the dashboard by reloading this tab.'}))
+            ws.close(4002)
+            return
+          }
           target.current = value.receiver_ip
           lastJsonRef.current = e.data
           setState(value as ReceiverState)

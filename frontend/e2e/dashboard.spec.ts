@@ -126,3 +126,39 @@ test('Compact remote fits 360 by 640 with 48px keys',async({page})=>{
   await page.getByText('Close',{exact:true}).click()
   await expect(remote).toHaveCount(0)
 })
+
+test('Slow initial key cannot overlap a repeat or restart after release',async({page})=>{
+  const host='192.168.1.121'
+  await page.addInitScript(()=>localStorage.startTab='androidtv')
+  await page.routeWebSocket('**/api/v1/ws',ws=>ws.send(JSON.stringify({
+    connected:false,android_tv:{host,connected:true},android_adb:{enabled:false}
+  })))
+  let sent=0
+  let release!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/api/v1/**',async r=>{
+    if(r.request().url().endsWith('/key')){
+      sent++
+      await gate
+    }
+    await r.fulfill({json:{ok:true,role:'admin'}})
+  })
+  await page.goto('/')
+  const right=page.getByLabel('Right',{exact:true}).first()
+  await right.hover()
+  await page.mouse.down()
+  await expect.poll(()=>sent).toBe(1)
+  await page.waitForTimeout(500)
+  expect(sent).toBe(1)
+  await page.mouse.up()
+  release()
+  await page.waitForTimeout(450)
+  expect(sent).toBe(1)
+  await right.hover()
+  await page.mouse.down()
+  await expect.poll(()=>sent).toBeGreaterThan(2)
+  await page.mouse.up()
+  const end=sent
+  await page.waitForTimeout(450)
+  expect(sent).toBe(end)
+})
