@@ -10,19 +10,21 @@ router = APIRouter(prefix="/api/v1", tags=["power"])
 
 @router.post("/power/on")
 async def power_on():
-    return await _send("PWON")
+    return await _send("ZMON")
 
 
 @router.post("/power/off")
 async def power_off():
-    return await _send("PWSTANDBY")
+    return await _send("ZMOFF")
 
 
 @router.post("/power/toggle")
 async def power_toggle():
-    if app_state.telnet and app_state.telnet.state.get("power"):
-        return await _send("PWSTANDBY")
-    return await _send("PWON")
+    if not app_state.telnet or app_state.telnet.state.get("power") is None:
+        raise HTTPException(503, "Main zone power unknown")
+    if app_state.telnet.state["power"]:
+        return await _send("ZMOFF")
+    return await _send("ZMON")
 
 
 async def _send(cmd: str) -> dict:

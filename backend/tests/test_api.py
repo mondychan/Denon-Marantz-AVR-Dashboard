@@ -133,7 +133,7 @@ async def test_power_on(mock_app_state):
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         resp = await ac.post("/api/v1/power/on")
     assert resp.status_code == 200
-    mock_app_state.telnet.send.assert_called_with("PWON")
+    mock_app_state.telnet.send.assert_called_once_with("ZMON")
 
 
 @pytest.mark.asyncio
@@ -144,7 +144,7 @@ async def test_power_off(mock_app_state):
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         resp = await ac.post("/api/v1/power/off")
     assert resp.status_code == 200
-    mock_app_state.telnet.send.assert_called_with("PWSTANDBY")
+    mock_app_state.telnet.send.assert_called_once_with("ZMOFF")
 
 
 # ── Volume ─────────────────────────────────────────────────────────────────────
@@ -584,3 +584,18 @@ async def test_androidtv_adb_power(monkeypatch):
         resp = await ac.post("/api/v1/androidtv/adb/power", json={"action": "reboot"})
     assert resp.status_code == 200
     power_action.assert_called_once_with("reboot")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("power,command", [(False,"ZMON"), (True,"ZMOFF"), (None,None)])
+async def test_toggle_only_main_zone(mock_app_state, power, command):
+    from main import app
+    mock_app_state.telnet.state.update(power=power, z2_power=True)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        response = await ac.post("/api/v1/power/toggle")
+    if command:
+        assert response.status_code == 200
+        mock_app_state.telnet.send.assert_awaited_once_with(command)
+    else:
+        assert response.status_code == 503
+        mock_app_state.telnet.send.assert_not_awaited()
