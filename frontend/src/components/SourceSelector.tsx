@@ -116,8 +116,8 @@ export default function SourceSelector({ state, sendCommand, sources, sourceName
   const [radioBrowserOpen, setRadioBrowserOpen] = useState(false)
 
   const setupKey='inputs:'+state.receiver_ip+':'+zone
-  const [prefs,setPrefs]=useState<Record<string,{name?:string;hidden?:boolean;priority?:boolean}>>(()=>JSON.parse(localStorage.getItem(setupKey)||'{}'))
-  function change(id:string,value:{name?:string;hidden?:boolean;priority?:boolean}){
+  const [prefs,setPrefs]=useState<Record<string,{name?:string;hidden?:boolean;priority?:boolean;order?:number}>>(()=>JSON.parse(localStorage.getItem(setupKey)||'{}'))
+  function change(id:string,value:{name?:string;hidden?:boolean;priority?:boolean;order?:number}){
     const next={...prefs,[id]:{...prefs[id],...value}}
     setPrefs(next)
     localStorage.setItem(setupKey,JSON.stringify(next))
@@ -126,6 +126,19 @@ export default function SourceSelector({ state, sendCommand, sources, sourceName
     ? sources
     : Object.entries(DEFAULT_SOURCES).map(([id, name]) => ({ id, name }))
 
+  const ordered=[...sourceList].sort((a,b)=>
+    Number(!!prefs[b.id]?.priority)-Number(!!prefs[a.id]?.priority) ||
+    (prefs[a.id]?.order??Number.MAX_SAFE_INTEGER)-(prefs[b.id]?.order??Number.MAX_SAFE_INTEGER))
+  function move(index:number,delta:number){
+    const target=index+delta
+    if(!ordered[target] || !!prefs[ordered[index].id]?.priority!==!!prefs[ordered[target].id]?.priority)return
+    const copy=ordered.slice()
+    copy.splice(target,0,...copy.splice(index,1))
+    const next={...prefs}
+    copy.forEach((s,order)=>{next[s.id]={...prefs[s.id],order}})
+    localStorage.setItem(setupKey,JSON.stringify(next))
+    setPrefs(next)
+  }
   const getName = (code: string) => sourceNameMap[code] ?? DEFAULT_SOURCES[code] ?? code
 
   const currentDisplayName = (zone === 'main' ? state.source_name : state.z2_source_name) ?? getName(current ?? '')
@@ -143,7 +156,7 @@ export default function SourceSelector({ state, sendCommand, sources, sourceName
         )}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {sourceList.filter(s=>!prefs[s.id]?.hidden).sort((a,b)=>Number(!!prefs[b.id]?.priority)-Number(!!prefs[a.id]?.priority)).map(original => {
+        {ordered.filter(s=>!prefs[s.id]?.hidden).map(original => {
           const s={...original,name:prefs[original.id]?.name||original.name}
           const active = heosServiceCode ? s.id === heosServiceCode : current === s.id
           return (
@@ -177,7 +190,9 @@ export default function SourceSelector({ state, sendCommand, sources, sourceName
         })}
       </div>
       <details className="toolbox mt-3"><summary>{t('Customize inputs')}</summary>
-        {sourceList.map(s=><div key={s.id} className="flex items-center gap-2">
+        {ordered.map((s,i)=><div key={s.id} className="flex flex-wrap items-center gap-1">
+          <button aria-label={t('Move up')+' '+s.id} disabled={!i||!!prefs[s.id]?.priority!==!!prefs[ordered[i-1].id]?.priority} onClick={()=>move(i,-1)}>↑</button>
+          <button aria-label={t('Move down')+' '+s.id} disabled={i===ordered.length-1||!!prefs[s.id]?.priority!==!!prefs[ordered[i+1].id]?.priority} onClick={()=>move(i,1)}>↓</button>
           <input type="checkbox" aria-label={'Visible '+s.id} checked={!prefs[s.id]?.hidden} onChange={e=>change(s.id,{hidden:!e.target.checked})}/>
           <input className="flex-1 min-w-0" maxLength={32} placeholder={s.name} value={prefs[s.id]?.name||''} onChange={e=>change(s.id,{name:e.target.value})}/>
           <button aria-label={'Pin '+s.id} onClick={()=>change(s.id,{priority:!prefs[s.id]?.priority})}>{prefs[s.id]?.priority?'★':'☆'}</button>

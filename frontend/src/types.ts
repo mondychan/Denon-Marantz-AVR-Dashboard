@@ -61,6 +61,7 @@ export interface AndroidAdbDiagnostics {
 }
 
 export interface AndroidAdbState {
+  fast_keys?: boolean
   verified_at?:number|null
   auto_connect?:boolean
   enabled: boolean

@@ -32,7 +32,7 @@ def allowed(request):
     if path.startswith(("/api/v1/session/","/api/v1/preferences/controls")):
         return False
     if "/androidtv/" in path:
-        return path in ("/api/v1/androidtv/key", "/api/v1/androidtv/status", "/api/v1/androidtv/text")
+        return path in ("/api/v1/androidtv/prepare-keys", "/api/v1/androidtv/key", "/api/v1/androidtv/status", "/api/v1/androidtv/text")
     return path not in {"/api/v1/connect", "/api/v1/command", "/api/v1/preferences/theme", "/api/v1/session/revoke"}
 
 

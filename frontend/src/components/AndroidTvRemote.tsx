@@ -1,4 +1,5 @@
 import {t} from '../locale'
+import {useTvFetch} from './TvProfiles'
 import FavoriteApps from "./FavoriteApps"
 import CustomKeys from "./CustomKeys"
 import {useTvRequests} from '../hooks/useTvRequests'
@@ -205,6 +206,21 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   const matched = Boolean(host && adb.connected && adb.authorized && host === adb.host)
   const active = tv.connected && mode !== 'adb' ? 'Remote' : mode !== 'remote' && matched ? 'ADB' : 'Offline'
   const connected = active !== 'Offline'
+  const tvFetch=useTvFetch()
+  const fast=state.android_adb?.fast_keys
+  useEffect(()=>{
+    if(!fast || active!=='ADB' || !host)return
+    function prepare(){
+      if(document.hidden)return
+      void tvFetch('/api/v1/androidtv/prepare-keys',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({target:host,mode}),signal:AbortSignal.timeout(6000)
+      }).catch(()=>{}) // A key press still has its own verified delivery path.
+    }
+    prepare()
+    document.addEventListener('visibilitychange',prepare)
+    return ()=>document.removeEventListener('visibilitychange',prepare)
+  },[active,fast,host,mode,tvFetch])
   const setMode = (next:string) => {
     localStorage.setItem(storageKey,next)
     setModes(prev=>({...prev,[host]:next}))

@@ -1196,6 +1196,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/androidtv/prepare-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Keys */
+        post: operations["prepare_keys_api_v1_androidtv_prepare_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/androidtv/adb/service": {
         parameters: {
             query?: never;
@@ -2034,6 +2051,17 @@ export interface components {
              * @description Surround mode name (e.g. 'STEREO', 'MOVIE')
              */
             mode: string;
+        };
+        /** Target */
+        Target: {
+            /** Target */
+            target?: string | null;
+            /**
+             * Mode
+             * @default remote
+             * @enum {string}
+             */
+            mode: "auto" | "remote" | "adb";
         };
         /** ThemeConfig */
         ThemeConfig: {
@@ -3896,6 +3924,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FastKeysRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_keys_api_v1_androidtv_prepare_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Target"];
             };
         };
         responses: {

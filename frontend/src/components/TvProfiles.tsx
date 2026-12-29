@@ -24,9 +24,9 @@ export default function TvProfiles({state,children}:{state:ReceiverState;childre
     setMessage('')
   }
   async function manage(action:'new'|'rename'|'forget'){
-    const name=action==='forget'?'':prompt('TV profile name',action==='new'?'':device?.name)?.trim()
+    const name=action==='forget'?'':prompt(t('TV profile name'),action==='new'?'':device?.name)?.trim()
     if(action==='forget'){
-      if(!confirm('Remove this profile from all browsers and stop its connections?'))return
+      if(!confirm(t('Remove this profile from all browsers and stop its connections?')))return
     }else if(!name)return
     try{
       const response=await fetch('/api/v1/androidtv/profiles'+(action==='forget'?'/'+id:''),action==='forget'?{method:'DELETE'}:{
@@ -40,7 +40,7 @@ export default function TvProfiles({state,children}:{state:ReceiverState;childre
   return <>
     <div className="flex flex-wrap gap-2 mb-2 items-center">
       <select aria-label="TV profile" className="flex-1 min-w-0 bg-denon-surface rounded-xl p-3" value={id} onChange={e=>change(e.target.value)}>
-        {!device&&<option value={id}>Select TV</option>}
+        {!device&&<option value={id}>{t('Select TV')}</option>}
         {Object.entries(profiles).map(([key,item])=><option key={key} value={key}>{item.name}</option>)}
       </select>
       <button className="btn-ghost" onClick={()=>manage('new')}>+ TV</button>

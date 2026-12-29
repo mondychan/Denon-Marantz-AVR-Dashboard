@@ -229,6 +229,7 @@ class AndroidTvAdbClient:
             "authorized": known_authorized,
             "state": "device" if known_connected else self._observed,
             "auto_connect":not self.manual_off,
+            "fast_keys": self.fast_keys,
             "verified_at":self._verified_at if self.serial else None,
             "model": None,
             "android_version": None,
@@ -576,6 +577,15 @@ class AndroidTvAdbClient:
                     await self.keys.send(self._serial(), code)
                     return
             await self._shell("input", "keyevent", str(code))
+
+    async def warm_keys(self, host: str):
+        async with self._lock:
+            if not self.fast_keys or self.host != host or self.manual_off:
+                return False
+            if self.keys.ready and self.keys.serial == self.serial:
+                return True
+            await self._check_target(host)
+            return await self.keys.prepare(self)
 
     async def configure_keys(self, host: str, enabled: bool):
         async with self._lock:

@@ -167,3 +167,45 @@ test('Slow initial key cannot overlap a repeat or restart after release',async({
   await page.waitForTimeout(450)
   expect(sent).toBe(end)
 })
+
+
+test('Only selected fast ADB transport prewarms without sending a key',async({page})=>{
+  const host='192.168.1.121'
+  await page.addInitScript(()=>localStorage.startTab='androidtv')
+  await page.routeWebSocket('**/api/v1/ws',ws=>ws.send(JSON.stringify({
+    connected:false,android_tv:{host,connected:true},android_adb:{host,enabled:true,authorized:true,connected:true,fast_keys:true}
+  })))
+  const posts:unknown[]=[]
+  await page.route('**/api/v1/**',r=>{
+    const req=r.request()
+    if(req.method()==='POST')posts.push([new URL(req.url()).pathname,req.postDataJSON()])
+    return r.fulfill({json:{ok:true,role:'admin',host,enabled:true,authorized:true,connected:true,apps:[]}})
+  })
+  await page.goto('/')
+  const select=page.getByLabel('Control transport')
+  await expect(select).toHaveValue('auto')
+  expect(posts).toEqual([])
+  await select.selectOption('adb')
+  await expect.poll(()=>posts).toEqual([['/api/v1/androidtv/prepare-keys',{target:host,mode:'adb'}]])
+})
+
+
+test('Main input order survives reload without changing zone 2',async({page})=>{
+  await page.setViewportSize({width:360,height:720})
+  await page.goto('/')
+  async function settings(){
+    await page.getByText('Customize inputs',{exact:true}).first().click()
+    return page.locator('button[aria-label^="Move down "]')
+  }
+  const buttons=await settings()
+  const first=await buttons.first().getAttribute('aria-label')
+  const second=await buttons.nth(1).getAttribute('aria-label')
+  expect(first).not.toEqual(second)
+  await buttons.first().click()
+  await expect(buttons.first()).toHaveAttribute('aria-label',second!)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await page.reload()
+  const restored=await settings()
+  await expect(restored.first()).toHaveAttribute('aria-label',second!)
+  expect(await page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('inputs:')&&k.endsWith(':zone2')))).toEqual([])
+})

@@ -1,7 +1,7 @@
 import {t} from '../locale'
 import {useEffect,useState} from 'react'
 
-const allowed=/^(language|tvKeys:[\da-f.:]+|startTab|haptics|repeatSpeed|audio:[\da-f.:]+|controlMode:[\da-f.:]+|inputs:[\da-f.:]+:(main|zone2)|radioStars:[\da-f.:]+|recentApps:[\da-f.:]+)$/
+import {allowed,applyBackup,parseBackup} from '../localPreferences'
 import SystemControls from './SystemControls'
 import Performance from './Performance'
 export default function DashboardSettings({tvOnly=false}:{tvOnly?:boolean}){
@@ -19,7 +19,7 @@ export default function DashboardSettings({tvOnly=false}:{tvOnly?:boolean}){
         const r=await fetch('/api/v1/'+path)
         if(r.ok) set(await r.json())
       }
-    }catch{setError('Dashboard offline')}
+    }catch{setError(t('Dashboard offline'))}
   }
   function backup(){
     const data=Object.fromEntries(Object.keys(localStorage).filter(k=>allowed.test(k)).map(k=>[k,localStorage.getItem(k)]))
@@ -32,23 +32,12 @@ export default function DashboardSettings({tvOnly=false}:{tvOnly?:boolean}){
   async function restore(file:File){
     try{
       if(file.size>500000) throw Error()
-      const entries=Object.entries(JSON.parse(await file.text()))
-      for(const [k,v] of entries){
-        if(!allowed.test(k)||typeof v!=='string') throw Error()
-        if(k==="language"&&!["cs","en"].includes(v))throw Error()
-        if(k.startsWith("controlMode:")&&!["auto","remote","adb"].includes(v))throw Error()
-        if(k==="repeatSpeed"&&!["1.5","1","0.75"].includes(v))throw Error()
-        if(k.startsWith("tvKeys:")&&!Array.isArray(JSON.parse(v)))throw Error()
-        if(/^(inputs:|audio:|tvProfiles|recentApps:|radioStars)/.test(k)){
-          const data=JSON.parse(v)
-          if(!data||typeof data!=='object'||Object.values(data).some(x=>!x||typeof x!==(k==='tvProfiles'?'string':'object')))throw Error()
-        }
-      }
-      if(confirm('Overwrite these local settings and reload?')){
-        for(const [key,value] of entries) localStorage.setItem(key,String(value))
+      const entries=parseBackup(await file.text())
+      if(confirm(t('Overwrite these local settings and reload?'))){
+        applyBackup(localStorage,entries)
         location.reload()
       }
-    }catch{setError('Invalid settings file')}
+    }catch{setError(t('Invalid settings file'))}
   }
   return <>
     {error&&<button className="btn-danger mb-2" onClick={()=>setError('')}>{error} ×</button>}
@@ -59,11 +48,11 @@ export default function DashboardSettings({tvOnly=false}:{tvOnly?:boolean}){
       </select></label>
       <div className="flex gap-2 items-center flex-wrap">
         <label>{t('Start page')} <select defaultValue={localStorage.startTab||'main'} onChange={e=>localStorage.startTab=e.target.value}>
-          <option value="main">Main zone</option><option value="zone2">{t('Zone 2')}</option><option value="androidtv">Android TV</option>
+          <option value="main">{t('Main Zone')}</option><option value="zone2">{t('Zone 2')}</option><option value="androidtv">Android TV</option>
         </select></label>
         <label>{t('Key repeat')} <select defaultValue={localStorage.repeatSpeed||'1'} onChange={e=>localStorage.repeatSpeed=e.target.value}>
-          <option value="1.5">Slow</option><option value="1">Normal</option><option value="0.75">Fast</option></select></label>
-        <label><input type="checkbox" defaultChecked={localStorage.haptics!=='off'} onChange={e=>localStorage.haptics=e.target.checked?'on':'off'}/> Haptics</label>
+          <option value="1.5">{t('Slow')}</option><option value="1">{t('Normal')}</option><option value="0.75">{t('Fast')}</option></select></label>
+        <label><input type="checkbox" defaultChecked={localStorage.haptics!=='off'} onChange={e=>localStorage.haptics=e.target.checked?'on':'off'}/> {t('Haptics')}</label>
       </div>
       {!tvOnly&&session.role==="admin"&&<SystemControls protectedMode={session.protected}/>}
       <Performance/>
@@ -71,8 +60,8 @@ export default function DashboardSettings({tvOnly=false}:{tvOnly?:boolean}){
       <div className="flex flex-wrap gap-2">
         <button onClick={refresh}>{t('Refresh')}</button><button onClick={backup}>{t('Export local settings')}</button>
         <label>{t('Restore')} <input type="file" accept=".json" onChange={e=>{if(e.target.files?.[0]) restore(e.target.files[0])}}/></label>
-        {session.protected&&<button onClick={async()=>{await fetch('/api/v1/session',{method:'DELETE'});location.reload()}}>Sign out</button>}
-        {session.protected&&session.role==='admin'&&<button onClick={async()=>{if(confirm('Sign out all devices?')){await fetch('/api/v1/session/revoke',{method:'POST'});location.reload()}}}>Revoke sessions</button>}
+        {session.protected&&<button onClick={async()=>{await fetch('/api/v1/session',{method:'DELETE'});location.reload()}}>{t('Sign out')}</button>}
+        {session.protected&&session.role==='admin'&&<button onClick={async()=>{if(confirm(t('Sign out all devices?'))){await fetch('/api/v1/session/revoke',{method:'POST'});location.reload()}}}>{t('Revoke sessions')}</button>}
       </div>
     </details>
   </>

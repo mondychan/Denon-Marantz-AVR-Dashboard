@@ -78,3 +78,16 @@ async def test_session_never_crosses_devices(device, monkeypatch):
     await device.disconnect()
     assert not device.keys.ready
     proc.stdin.close.assert_called_once()
+
+
+async def test_prepare_requires_opt_in_and_matching_target(device, monkeypatch):
+    proc, spawn = process(monkeypatch, b"READY\n")
+    assert not await device.warm_keys(device.host)
+    device.fast_keys = True
+    assert not await device.warm_keys("192.168.10.3")
+    spawn.assert_not_awaited()
+    assert await device.warm_keys(device.host)
+    assert await device.warm_keys(device.host)
+    spawn.assert_awaited_once()
+    proc.stdin.write.assert_not_called()
+    await device.keys.close()

@@ -291,7 +291,16 @@ class FastKeysRequest(BaseModel):
 
 @router.post("/adb/fast-keys")
 async def configure_fast_keys(req: FastKeysRequest):
-    return await _adb_call(app_state.android_adb.configure_keys(req.target, req.enabled))
+    result = await _adb_call(app_state.android_adb.configure_keys(req.target, req.enabled))
+    await app_state.broadcast_state()
+    return result
+
+
+@router.post("/prepare-keys")
+async def prepare_keys(req: Target):
+    if not req.target or transport(req) != "adb":
+        return {"ready": False}
+    return {"ready": await _adb_call(app_state.android_adb.warm_keys(req.target))}
 
 
 class ServiceAction(BaseModel):
