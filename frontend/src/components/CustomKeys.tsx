@@ -22,7 +22,7 @@ export default function CustomKeys({host,disabled,send}:{host:string;disabled:bo
       {keys.map(k=><button key={k} disabled={disabled} onClick={()=>send(k,k)}>{k.replace(/_/g,' ')}</button>)}
     </div>
     <details><summary>{t('Edit quick keys')}</summary>
-      <select aria-label="Add key" value="" onChange={e=>update([...keys,e.target.value])}>
+      <select aria-label={t("Add key")} value="" onChange={e=>update([...keys,e.target.value])}>
         <option value="" disabled>{t('Add a key')}</option>
         {choices.filter(k=>!keys.includes(k)).map(k=><option key={k} value={k}>{k}</option>)}
       </select>

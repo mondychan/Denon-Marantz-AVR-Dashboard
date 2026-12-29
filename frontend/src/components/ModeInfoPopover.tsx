@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import type { SoundModeEntry } from '../types'
@@ -61,7 +62,7 @@ export default function ModeInfoPopover({ modeName, modeInfo, anchorEl }: Props)
         {FIELDS.map(({ key, label }) => (
           modeInfo[key] && (
             <div key={key}>
-              <div className="text-[10px] uppercase tracking-wider text-denon-muted mb-0.5">{label}</div>
+              <div className="text-[10px] uppercase tracking-wider text-denon-muted mb-0.5">{t(label)}</div>
               <div className="text-[11px] text-denon-text leading-relaxed">{modeInfo[key]}</div>
             </div>
           )

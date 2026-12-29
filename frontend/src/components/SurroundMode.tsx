@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState, useMemo, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { fadeInUp, FAST } from '../variants'
@@ -118,7 +119,7 @@ export default function SurroundMode({ state, sendCommand }: Props) {
   return (
     <>
       <div className="card">
-        <h2 className="text-sm font-medium text-denon-muted mb-3">Cycle Modes</h2>
+        <h2 className="text-sm font-medium text-denon-muted mb-3">{t("Cycle Modes")}</h2>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {CATEGORIES.map(cat => (
             <motion.button
@@ -132,7 +133,7 @@ export default function SurroundMode({ state, sendCommand }: Props) {
                   : 'bg-denon-surface/70 text-denon-text hover:bg-denon-surface'
               }`}
             >
-              {cat.label}
+              {t(cat.label)}
             </motion.button>
           ))}
         </div>
@@ -179,7 +180,7 @@ export default function SurroundMode({ state, sendCommand }: Props) {
       <div className="card">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-sm font-medium text-denon-muted">Available Sound Modes</h2>
+            <h2 className="text-sm font-medium text-denon-muted">{t("Available Sound Modes")}</h2>
             <motion.button
               onClick={() => { setInfoMode(m => !m); setSelectedInfoMode(null) }}
               whileHover={{ scale: 1.1 }}
@@ -189,7 +190,7 @@ export default function SurroundMode({ state, sendCommand }: Props) {
                   ? 'bg-denon-gold/20 text-denon-gold ring-1 ring-denon-gold/40'
                   : 'bg-denon-surface text-denon-muted hover:text-denon-text'
               }`}
-              aria-label="Toggle mode info"
+              aria-label={t("Toggle mode info")}
             >
               i
             </motion.button>

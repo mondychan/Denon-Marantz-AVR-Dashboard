@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import type { ReceiverState, PostFn } from '../types'
 
@@ -41,7 +42,7 @@ export default function ToneControls({ state, post }: Props) {
   return (
     <div className="card p-4">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-[11px] text-denon-muted/70">Tone controls</h2>
+        <h2 className="text-[11px] text-denon-muted/70">{t("Tone controls")}</h2>
         <button
           onClick={() => post('/tone', { enabled: !toneOn })}
           className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-all ${
@@ -50,7 +51,7 @@ export default function ToneControls({ state, post }: Props) {
               : 'bg-denon-surface text-denon-muted hover:text-denon-text'
           }`}
         >
-          {toneOn ? 'On' : 'Off'}
+          {toneOn ? t("On") : t("Off")}
         </button>
       </div>
 
@@ -58,7 +59,7 @@ export default function ToneControls({ state, post }: Props) {
         <div className="space-y-4 fade-in">
           <div>
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs text-denon-muted">Bass</span>
+              <span className="text-xs text-denon-muted">{t("Bass")}</span>
               <span className="text-xs tabular-nums text-denon-text">{dB(bass)} dB</span>
             </div>
             <input
@@ -69,7 +70,7 @@ export default function ToneControls({ state, post }: Props) {
           </div>
           <div>
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs text-denon-muted">Treble</span>
+              <span className="text-xs text-denon-muted">{t("Treble")}</span>
               <span className="text-xs tabular-nums text-denon-text">{dB(treble)} dB</span>
             </div>
             <input
@@ -82,7 +83,7 @@ export default function ToneControls({ state, post }: Props) {
       )}
 
       {!toneOn && (
-        <p className="text-xs text-denon-muted/60">Enable tone controls to adjust bass and treble.</p>
+        <p className="text-xs text-denon-muted/60">{t("Enable tone controls to adjust bass and treble.")}</p>
       )}
     </div>
   )

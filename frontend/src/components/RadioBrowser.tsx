@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -170,7 +171,7 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
       .catch(err => {
         clearTimeout(timeout)
         if (fetchIdRef.current !== id) return
-        setError((err as Error).name === 'AbortError' ? 'Request timed out' : 'Failed to load stations')
+        setError((err as Error).name === 'AbortError' ? t("Request timed out") : t("Failed to load stations"))
         setItems([]); setLoading(false)
       })
 
@@ -312,7 +313,7 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
                   disabled={refreshing}
                   whileTap={refreshing ? undefined : { scale: 0.9 }}
                   className={`p-1.5 transition-all ${refreshing ? 'text-denon-gold/40 cursor-wait' : 'text-denon-muted hover:text-denon-text'}`}
-                  title={refreshing ? 'Refreshing...' : 'Refresh station list'}
+                  title={refreshing ? t("Refreshing...") : t("Refresh station list")}
                 >
                   <motion.svg
                     className="w-5 h-5"
@@ -345,7 +346,7 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search stations..."
+                  placeholder={t("Search stations...")}
                   className="w-full bg-denon-surface/70 text-denon-text text-sm rounded-xl pl-10 pr-8 py-2.5 border border-denon-border/30 focus:border-denon-accent/50 focus:outline-none placeholder:text-denon-muted/50 transition-colors"
                 />
                 {searchQuery && (
@@ -373,22 +374,22 @@ export default function RadioBrowser({ open, onClose, host }: Props) {
                       transition={PULSE}
                     />
                   </div>
-                  <p className="text-xs text-denon-muted">Loading stations...</p>
+                  <p className="text-xs text-denon-muted">{t("Loading stations...")}</p>
                 </div>
               )}
               {error && !loading && (
                 <div className="flex flex-col items-center gap-3 py-12 text-center">
                   <p className="text-sm text-denon-red">{error}</p>
-                  <button onClick={() => setRetryCount(c => c + 1)} className="text-xs text-denon-gold hover:text-denon-text transition-colors px-3 py-1.5 rounded-lg bg-denon-surface">Retry</button>
+                  <button onClick={() => setRetryCount(c => c + 1)} className="text-xs text-denon-gold hover:text-denon-text transition-colors px-3 py-1.5 rounded-lg bg-denon-surface">{t("Retry")}</button>
                 </div>
               )}
               {!loading && !error && displayItems.length === 0 && !isSearching && (
-                <p className="text-center text-sm text-denon-muted py-12">No stations found in this category</p>
+                <p className="text-center text-sm text-denon-muted py-12">{t("No stations found in this category")}</p>
               )}
               {isSearching && searchResults!.length === 0 && (
                 <div className="text-center py-12">
-                  <p className="text-sm text-denon-muted">No matches found</p>
-                  <p className="text-xs text-denon-muted/60 mt-1">Try a different search term</p>
+                  <p className="text-sm text-denon-muted">{t("No matches found")}</p>
+                  <p className="text-xs text-denon-muted/60 mt-1">{t("Try a different search term")}</p>
                 </div>
               )}
               {!loading && !error && displayItems.length > 0 && (

@@ -42,6 +42,8 @@ test('Czech navigation and independent TV controls',async({page})=>{
   await expect(page.getByText('Zdroj signálu',{exact:true}).first()).toBeVisible()
   await page.getByText('Android TV',{exact:true}).filter({visible:true}).last().click()
   await expect(page.getByText('Profily TV a diagnostika')).toBeVisible()
+  await expect(page.getByLabel('Způsob ovládání')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Prohledat síť'})).toBeVisible()
   await expect(page.getByText('Zdroj signálu')).toHaveCount(0)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
 })

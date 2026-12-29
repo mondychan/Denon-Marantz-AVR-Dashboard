@@ -42,7 +42,7 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
               animate={ok ? { opacity: [1, 0.3, 1] } : { opacity: 1 }}
               transition={ok ? PULSE : undefined}
             />
-            {ok ? (isAndroidTv && !androidTvOk ? 'ADB online' : t('Connected')) : t('Disconnected')}
+            {ok ? (isAndroidTv && !androidTvOk ? t("ADB online") : t('Connected')) : t('Disconnected')}
             <motion.div
               animate={{ rotate: expanded ? 180 : 0 }}
               transition={SPRING}
@@ -58,8 +58,8 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
             whileHover={{ scale: 1.08 }}
             whileTap={{ scale: 0.93 }}
             className="w-8 h-8 flex items-center justify-center rounded-lg text-denon-muted hover:text-denon-text hover:bg-denon-surface/70 transition-all"
-            title="Theme settings"
-            aria-label="Theme settings"
+            title={t("Theme settings")}
+            aria-label={t("Theme settings")}
           >
             <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="3" />
@@ -81,17 +81,17 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
             className="mt-2 p-3 bg-denon-surface/50 rounded-xl border border-denon-border/50 text-xs space-y-1.5"
           >
             {!isAndroidTv && <div className="flex justify-between">
-              <span className="text-denon-muted">Receiver IP</span>
+              <span className="text-denon-muted">{t("Receiver IP")}</span>
               <span className="text-denon-text font-mono">{receiverIp ?? '—'}</span>
             </div>}
             {isAndroidTv && (
               <div className="flex justify-between">
-                <span className="text-denon-muted">Android TV IP</span>
+                <span className="text-denon-muted">{t("Android TV IP")}</span>
                 <span className="text-denon-text font-mono">{androidTv.host || '—'}</span>
               </div>
             )}
             {!isAndroidTv && <div className="flex justify-between">
-              <span className="text-denon-muted">Telnet Connection</span>
+              <span className="text-denon-muted">{t("Telnet Connection")}</span>
               <span className={telnetOk ? 'text-denon-green' : 'text-denon-red'}>
                 {telnetOk ? '● Connected' : '● Disconnected'}
               </span>
@@ -111,24 +111,24 @@ export default function StatusBar({ deviceName, state, wsConnected, receiverIp, 
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-denon-muted">Power State</span>
-              <span className="text-denon-text">{power === true ? 'On' : power === false ? 'Standby' : 'Unknown'}</span>
+              <span className="text-denon-muted">{t("Power State")}</span>
+              <span className="text-denon-text">{power === true ? t("On") : power === false ? t("Standby") : t("Unknown")}</span>
             </div>
             {isAndroidTv && androidTv.current_app && (
               <div className="flex justify-between gap-3">
-                <span className="text-denon-muted">Current App</span>
+                <span className="text-denon-muted">{t("Current App")}</span>
                 <span className="text-denon-text truncate">{androidTv.current_app}</span>
               </div>
             )}
             {!isAndroidTv && state.surround_mode && (
               <div className="flex justify-between">
-                <span className="text-denon-muted">Surround Mode</span>
+                <span className="text-denon-muted">{t("Surround Mode")}</span>
                 <span className="text-denon-text">{state.surround_mode}</span>
               </div>
             )}
             {!isAndroidTv && state.eco_mode && (
               <div className="flex justify-between">
-                <span className="text-denon-muted">Eco Mode</span>
+                <span className="text-denon-muted">{t("Eco Mode")}</span>
                 <span className="text-denon-text">{state.eco_mode}</span>
               </div>
             )}

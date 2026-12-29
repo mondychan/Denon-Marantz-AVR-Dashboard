@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { SPIN } from '../variants'
@@ -67,8 +68,8 @@ export default function ReceiverSetup({ reason, onConnect, onOpenThemeModal, emb
           whileHover={{ scale: 1.08 }}
           whileTap={{ scale: 0.92 }}
           className="w-8 h-8 flex items-center justify-center rounded-lg text-denon-muted hover:text-denon-text hover:bg-denon-surface/70 transition-all"
-          title="Theme settings"
-          aria-label="Theme settings"
+          title={t("Theme settings")}
+          aria-label={t("Theme settings")}
         >
           <svg className="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="12" r="3" />
@@ -85,7 +86,7 @@ export default function ReceiverSetup({ reason, onConnect, onOpenThemeModal, emb
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-denon-text">Denon Dashboard</h1>
-          <p className="text-denon-muted text-sm mt-1">No receiver connected</p>
+          <p className="text-denon-muted text-sm mt-1">{t("No receiver connected")}</p>
         </div>
 
         <div className="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 flex gap-3">
@@ -96,16 +97,16 @@ export default function ReceiverSetup({ reason, onConnect, onOpenThemeModal, emb
           <div className="text-sm">
             {reason === 'no_host' ? (
               <span className="text-amber-200">
-                Auto-discovery found no receivers. Make sure <code className="text-amber-300 text-xs bg-amber-500/20 px-1 rounded">network_mode: host</code> is set in your compose.yaml.
+                {t("Auto-discovery found no receivers. Make sure")} <code className="text-amber-300 text-xs bg-amber-500/20 px-1 rounded">network_mode: host</code> {t("is set in your compose.yaml.")}
               </span>
             ) : (
               <span className="text-amber-200">
-                Could not connect to the configured receiver. Check that the receiver is powered on and reachable.
+                {t("Could not connect to the configured receiver. Check that the receiver is powered on and reachable.")}
               </span>
             )}
             <a href={README_URL} target="_blank" rel="noopener noreferrer"
                className="block mt-1.5 text-amber-400 hover:text-amber-300 underline underline-offset-2">
-              Setup guide →
+              {t("Setup guide →")}
             </a>
           </div>
         </div>
@@ -113,8 +114,8 @@ export default function ReceiverSetup({ reason, onConnect, onOpenThemeModal, emb
         <div className="bg-denon-card border border-denon-border rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-denon-text">Auto-discover</h2>
-              <p className="text-xs text-denon-muted mt-0.5">Scans your network for Denon/Marantz receivers</p>
+              <h2 className="text-sm font-semibold text-denon-text">{t("Auto-discover")}</h2>
+              <p className="text-xs text-denon-muted mt-0.5">{t("Scans your network for Denon/Marantz receivers")}</p>
             </div>
             <motion.button
               onClick={scan}
@@ -129,7 +130,7 @@ export default function ReceiverSetup({ reason, onConnect, onOpenThemeModal, emb
                   transition={SPIN}
                 />
               )}
-              {scanning ? 'Scanning…' : 'Scan network'}
+              {scanning ? t("Scanning…") : t("Scan network")}
             </motion.button>
           </div>
           {devices != null && !scanning && devices.length > 0 && (
@@ -160,7 +161,7 @@ export default function ReceiverSetup({ reason, onConnect, onOpenThemeModal, emb
         </div>
 
         <div className="bg-denon-card border border-denon-border rounded-2xl p-5 space-y-3">
-          <h2 className="text-sm font-semibold text-denon-text">Manual entry</h2>
+          <h2 className="text-sm font-semibold text-denon-text">{t("Manual entry")}</h2>
           <div className="flex gap-2">
             <input
               type="text"
@@ -176,12 +177,11 @@ export default function ReceiverSetup({ reason, onConnect, onOpenThemeModal, emb
               whileTap={{ scale: 0.95 }}
               className="px-4 py-2 rounded-xl text-sm font-medium bg-denon-surface border border-denon-border text-denon-text hover:border-denon-gold/50 disabled:opacity-50 transition-colors"
             >
-              {connecting ? '…' : 'Connect'}
+              {connecting ? '…' : t("Connect")}
             </motion.button>
           </div>
           <p className="text-xs text-denon-muted">
-            Find the IP in your router's device list or the receiver's network settings menu.
-            You can also set <code className="text-denon-gold/80 text-xs">DENON_DASHBOARD_DENON_HOST</code> in your compose.yaml to skip discovery.
+            {t("Find the IP in your router's device list or the receiver's network settings menu. You can also set")} <code className="text-denon-gold/80 text-xs">DENON_DASHBOARD_DENON_HOST</code> {t("in your compose.yaml to skip discovery.")}
           </p>
         </div>
 

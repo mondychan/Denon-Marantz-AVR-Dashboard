@@ -60,7 +60,7 @@ export default function TvTools({ host, mode, setMode, active, pair, connect, se
     <div className="flex items-center gap-2">
       <strong className="flex-1 truncate">{host || 'Android TV'}</strong>
       <span className={active==='Offline'?'text-denon-muted':'text-denon-green'}>{active}</span>
-      <select aria-label="Control transport" value={mode} onChange={e=>setMode(e.target.value)}>
+      <select aria-label={t("Control transport")} value={mode} onChange={e=>setMode(e.target.value)}>
         <option value="auto">Auto</option><option value="remote">{t('Remote only')}</option><option value="adb">{t('ADB only')}</option>
       </select>
     </div>
@@ -78,27 +78,27 @@ export default function TvTools({ host, mode, setMode, active, pair, connect, se
           <strong className="text-denon-gold">{t(results.hint)}</strong>
           {adb&&<div className="flex flex-wrap gap-2 items-center">
             <button disabled={message===t('Checking…')} onClick={()=>toggleFast(!results.fast_keys)}>
-              {t(results.fast_keys?'Disable fast ADB':'Enable fast ADB')}
+              {t(results.fast_keys?t("Disable fast ADB"):t("Enable fast ADB"))}
             </button>
-            {results.fast_keys&&<span>{t(results.fast_ready?'Ready':'Starts on first key')}</span>}
+            {results.fast_keys&&<span>{t(results.fast_ready?t("Ready"):t("Starts on first key"))}</span>}
             <p className="text-denon-muted">{t('Temporary key process on this TV. Stops after two idle minutes.')}</p>
           </div>}
-          <p>Remote Service {results.version || 'unknown'} · {results.installed===false?'not installed':results.enabled==null?'unverified':results.enabled?'enabled':'disabled'}</p>
+          <p>{t("Remote Service")} {results.version || 'unknown'} · {results.installed===false?'not installed':results.enabled==null?'unverified':results.enabled?'enabled':'disabled'}</p>
           <p>6466 {results.control?'open':'closed'} · 6467 {results.pairing?'open':'closed'} · ADB {results.authorized?'authorized':results.adb_state||'unavailable'}</p>
-          <p>Remote v2 · {results.remote_connected?'Connected':results.paired?'Paired':results.pairing_saved?'Pairing files saved · waiting for verification':'Pairing not confirmed'}</p>
-          {results.load&&<p>CPU load · 1 / 5 / 15 min · {results.load.join(' / ')}</p>}
+          <p>Remote v2 · {results.remote_connected?t("Connected"):results.paired?t("Paired"):results.pairing_saved?t("Pairing files saved · waiting for verification"):t("Pairing not confirmed")}</p>
+          {results.load&&<p>{t("CPU load · 1 / 5 / 15 min ·")} {results.load.join(' / ')}</p>}
           {results.network&&<p>{Object.entries(results.network).map(([k,v])=>v+' '+k).join(' · ')}</p>}
-          {results.memory?.MemTotal && <p>Free {results.memory.MemAvailable} / {results.memory.MemTotal} MiB · {Math.floor(Number(results.uptime)/3600)} h uptime {results.temperature!=null&&'· '+results.temperature+' °C'}</p>}
+          {results.memory?.MemTotal && <p>{t("Free")} {results.memory.MemAvailable} / {results.memory.MemTotal} MiB · {Math.floor(Number(results.uptime)/3600)} {t("h uptime")} {results.temperature!=null&&'· '+results.temperature+' °C'}</p>}
           <a download="tv-diagnostics.json" href={'data:application/json,'+encodeURIComponent(JSON.stringify(results,null,2))}>{t('Export report')}</a>
         </div>}
         {adb&&<div className="flex flex-wrap gap-2 items-center">
-          Sleep {timer&&'at '+timer}
+          {t("Sleep")} {timer&&'at '+timer}
           {[15,30,60,90,0].map(minutes=><button key={minutes} onClick={async()=>{
             const r=await tvFetch('/api/v1/androidtv/adb/timer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target:host,minutes})})
             const data=await r.json()
             if(r.ok)updateTimer(data)
             else setMessage(data.detail)
-          }}>{minutes?minutes+'m':'Cancel'}</button>)}
+          }}>{minutes?minutes+'m':t("Cancel")}</button>)}
         </div>}
         {adb&&<form className="flex flex-wrap gap-2" onSubmit={async e=>{
           e.preventDefault()

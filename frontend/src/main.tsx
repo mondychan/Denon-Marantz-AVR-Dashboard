@@ -1,3 +1,4 @@
+import {t} from './locale'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import { DEMO_MODE } from './demoData'
@@ -15,10 +16,10 @@ async function boot(){
           const result=await fetch('/api/v1/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token})})
           if(result.ok)location.reload()
           else alert('Unable to sign in')
-        }}><h1>Dashboard sign in</h1><input required name="token" autoComplete="current-password" type="password" placeholder="Access token"/><button>Sign in</button></form>)
+        }}><h1>{t("Dashboard sign in")}</h1><input required name="token" autoComplete="current-password" type="password" placeholder={t("Access token")}/><button>{t("Sign in")}</button></form>)
         return
       }
-    }catch{root.render(<button className="btn-primary" onClick={()=>location.reload()}>Offline · Retry</button>);return}
+    }catch{root.render(<button className="btn-primary" onClick={()=>location.reload()}>{t("Offline · Retry")}</button>);return}
   }
   root.render(<App/>)
 }

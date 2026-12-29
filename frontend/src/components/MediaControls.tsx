@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { motion } from 'framer-motion'
 import type { ReceiverState, SendCommandFn, PostFn, Zone } from '../types'
 
@@ -47,7 +48,7 @@ export default function MediaControls({ state, zone = 'main' }: Props) {
 
   return (
     <div className="card">
-      <h2 className="text-sm font-semibold text-denon-text mb-3">Now Playing</h2>
+      <h2 className="text-sm font-semibold text-denon-text mb-3">{t("Now Playing")}</h2>
 
       {(title ?? subtitle) && (
         <div className="flex items-center gap-3 mb-4">
@@ -84,7 +85,7 @@ export default function MediaControls({ state, zone = 'main' }: Props) {
           onClick={() => doMedia('previous')}
           whileTap={{ scale: 0.9 }}
           className="w-11 h-11 rounded-xl bg-denon-surface/70 text-denon-muted hover:text-denon-text hover:bg-denon-surface transition-all flex items-center justify-center"
-          title="Previous"
+          title={t("Previous")}
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
             <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
@@ -96,7 +97,7 @@ export default function MediaControls({ state, zone = 'main' }: Props) {
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.92 }}
           className="w-14 h-14 rounded-2xl bg-denon-gold text-denon-dark shadow-md shadow-denon-gold/20 hover:brightness-110 transition-all flex items-center justify-center"
-          title={isPlaying ? 'Pause' : 'Play'}
+          title={isPlaying ? t("Pause") : t("Play")}
         >
           {isPlaying ? (
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
@@ -113,7 +114,7 @@ export default function MediaControls({ state, zone = 'main' }: Props) {
           onClick={() => doMedia('next')}
           whileTap={{ scale: 0.9 }}
           className="w-11 h-11 rounded-xl bg-denon-surface/70 text-denon-muted hover:text-denon-text hover:bg-denon-surface transition-all flex items-center justify-center"
-          title="Next"
+          title={t("Next")}
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
             <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>

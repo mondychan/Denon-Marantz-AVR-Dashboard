@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { fadeInUp, FAST, SPRING } from '../variants'
@@ -88,7 +89,7 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
       onSaved?.(draft)
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save theme')
+      setError(e instanceof Error ? e.message : t("Failed to save theme"))
     } finally {
       setSaving(false)
     }
@@ -115,13 +116,13 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
       >
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-denon-border/60">
-          <h2 className="text-denon-text font-semibold text-base">Theme Settings</h2>
+          <h2 className="text-denon-text font-semibold text-base">{t("Theme Settings")}</h2>
           <motion.button
             onClick={handleCancel}
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
             className="w-8 h-8 flex items-center justify-center rounded-lg text-denon-muted hover:text-denon-text hover:bg-denon-surface/70 transition-all"
-            aria-label="Close"
+            aria-label={t("Close")}
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M18 6L6 18M6 6l12 12" />
@@ -132,7 +133,7 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
         <div className="p-5 space-y-5">
           {/* Base theme */}
           <div>
-            <p className="text-[11px] text-denon-muted uppercase tracking-wider mb-3">Base Theme</p>
+            <p className="text-[11px] text-denon-muted uppercase tracking-wider mb-3">{t("Base Theme")}</p>
             <div className="grid grid-cols-3 gap-2">
               {(Object.entries(THEMES) as [ThemeName, Theme][]).map(([name, theme]) => (
                 <motion.button
@@ -168,11 +169,11 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
               whileTap={{ scale: 0.99 }}
               className="w-full flex items-center justify-between px-4 py-3 text-denon-text hover:bg-denon-surface/50 transition-all"
             >
-              <span className="text-sm font-medium">Color Overrides</span>
+              <span className="text-sm font-medium">{t("Color Overrides")}</span>
               <div className="flex items-center gap-2">
                 {Object.keys(draft.overrides).length > 0 && (
                   <span className="text-[10px] bg-denon-surface text-denon-muted px-2 py-0.5 rounded-full">
-                    {Object.keys(draft.overrides).length} active
+                    {Object.keys(draft.overrides).length} {t("active")}
                   </span>
                 )}
                 <motion.div
@@ -211,10 +212,10 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
                           value={effectiveValue}
                           onChange={e => handleOverride(key, e.target.value)}
                           className="w-8 h-8 rounded-lg border border-denon-border cursor-pointer bg-transparent"
-                          title={label}
+                          title={t(label)}
                         />
                         <div className="flex-1 min-w-0">
-                          <div className="text-sm text-denon-text">{label}</div>
+                          <div className="text-sm text-denon-text">{t(label)}</div>
                           <div className="text-[11px] text-denon-muted font-mono">{effectiveValue}</div>
                         </div>
                         {isOverridden && (
@@ -223,7 +224,7 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
                             whileHover={{ scale: 1.15 }}
                             whileTap={{ scale: 0.88 }}
                             className="w-6 h-6 flex items-center justify-center rounded-md text-denon-muted hover:text-denon-text hover:bg-denon-surface transition-all flex-shrink-0"
-                            title="Reset to default"
+                            title={t("Reset to default")}
                           >
                             <svg className="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                               <path d="M18 6L6 18M6 6l12 12" />
@@ -264,7 +265,7 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
             whileTap={{ scale: 0.96 }}
             className="text-sm text-denon-muted hover:text-denon-text disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
           >
-            Reset overrides
+            {t("Reset overrides")}
           </motion.button>
           <div className="flex gap-2">
             <motion.button
@@ -272,7 +273,7 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
               whileTap={{ scale: 0.96 }}
               className="btn btn-ghost text-sm px-4 py-2"
             >
-              Cancel
+              {t("Cancel")}
             </motion.button>
             <motion.button
               onClick={handleSave}
@@ -280,7 +281,7 @@ export default function ThemeModal({ currentConfig, onClose, onSaved }: Props) {
               whileTap={{ scale: 0.96 }}
               className="btn btn-primary text-sm px-4 py-2 disabled:opacity-60"
             >
-              {saving ? 'Saving…' : 'Save'}
+              {saving ? t("Saving…") : t("Save")}
             </motion.button>
           </div>
         </div>

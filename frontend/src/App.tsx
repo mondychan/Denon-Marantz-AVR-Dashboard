@@ -97,7 +97,7 @@ export default function App() {
             animate={{ rotate: 360 }}
             transition={SPIN}
           />
-          <p className="text-denon-muted text-sm">Connecting…</p>
+          <p className="text-denon-muted text-sm">{t("Connecting…")}</p>
         </div>
       </div>
     )
@@ -233,10 +233,10 @@ export default function App() {
 
                 {activeSection!=='controls'&&state.power&&<div className="sticky top-1 z-30 mb-3 bg-denon-card rounded-2xl shadow-lg">
                   <div className="flex items-center justify-between p-2 gap-2">
-                    <button className="btn-ghost" onClick={()=>sendCommand(state.muted?'MUOFF':'MUON')}>{state.muted?'Unmute':'Mute'}</button>
-                    <button className="btn-ghost" aria-label="Volume down" onClick={()=>sendCommand('MVDOWN')}>−</button>
+                    <button className="btn-ghost" onClick={()=>sendCommand(state.muted?'MUOFF':'MUON')}>{state.muted?t("Unmute"):t("Mute")}</button>
+                    <button className="btn-ghost" aria-label={t("Volume down")} onClick={()=>sendCommand('MVDOWN')}>−</button>
                     <strong>{state.volume==null?'—':(state.volume-80).toFixed(1)+' dB'}</strong>
-                    <button className="btn-ghost" aria-label="Volume up" onClick={()=>sendCommand('MVUP')}>+</button>
+                    <button className="btn-ghost" aria-label={t("Volume up")} onClick={()=>sendCommand('MVUP')}>+</button>
                   </div>
                 </div>}
                 <AnimatePresence mode="wait">
@@ -322,7 +322,7 @@ export default function App() {
               <>
               {(third||state.extended?.['Zone 3 power'])&&<div className="toolbox flex gap-2 mb-3">
                 <button disabled={!third} onClick={()=>setThird(false)}>{z2Name}</button>
-                <button disabled={third} onClick={()=>setThird(true)}>Zone 3</button>
+                <button disabled={third} onClick={()=>setThird(true)}>{t("Zone 3")}</button>
               </div>}
               {third?<Zone3 state={state} sources={configuredSources} send={sendCommand}/>:<Zone2Controls
                 state={state}
@@ -345,7 +345,7 @@ export default function App() {
             exit="exit"
             transition={FAST}
           >
-            <Suspense fallback={<p>Loading TV…</p>}><TvProfiles state={state}>{state=><><MemoStatusBar deviceName={deviceName} state={state} wsConnected={wsConnected} onOpenThemeModal={()=>setThemeModalOpen(true)} activeZone={zone}/><MemoAndroidTvRemote key={(state.android_tv?.host || "") + (state.android_adb?.host || "")}
+            <Suspense fallback={<p>{t("Loading TV…")}</p>}><TvProfiles state={state}>{state=><><MemoStatusBar deviceName={deviceName} state={state} wsConnected={wsConnected} onOpenThemeModal={()=>setThemeModalOpen(true)} activeZone={zone}/><MemoAndroidTvRemote key={(state.android_tv?.host || "") + (state.android_adb?.host || "")}
               state={state}
               activeAndroidPanel={activeAndroidPanel}
               setActiveAndroidPanel={setActiveAndroidPanel}

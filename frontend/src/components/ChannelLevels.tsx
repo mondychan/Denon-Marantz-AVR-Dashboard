@@ -64,7 +64,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
     return (
       <div className="card">
         <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider mb-3">{t('Speaker Levels')}</h2>
-        <p className="text-xs text-denon-muted/60">Turn on the receiver to see speaker levels.</p>
+        <p className="text-xs text-denon-muted/60">{t("Turn on the receiver to see speaker levels.")}</p>
       </div>
     )
   }
@@ -77,10 +77,10 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
           onClick={() => post('/channel-volume/reset')}
           className="text-xs text-denon-muted hover:text-denon-red transition-colors"
         >
-          Reset All
+          {t("Reset All")}
         </button>
       </div>
-      <button className="btn-ghost" onClick={()=>capture({...channels})}>Compare with current trims</button>
+      <button className="btn-ghost" onClick={()=>capture({...channels})}>{t("Compare with current trims")}</button>
       <div className="speaker-layout">
         <div className="col-span-3 uppercase text-xs tracking-widest text-denon-muted">{t('Screen')}</div>
         {layout.map((ch,index)=><div key={index}>{channels[ch]!=null &&
@@ -102,7 +102,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
                 <div className="flex items-center gap-2">
                   {hasCal && (
                     <span className="text-[10px] text-denon-muted/50" title={`Trim: ${trimOnly(val)} dB`}>
-                      cal {calibration?.[ch]} · trim {trimOnly(val)}
+                      {t("cal")} {calibration?.[ch]} {t("· trim")} {trimOnly(val)}
                     </span>
                   )}
                   <span className="text-xs tabular-nums text-denon-text font-semibold w-16 text-right">
@@ -123,7 +123,7 @@ export default function ChannelLevels({ channels, channelNames, post, calibratio
       </div>
       {Object.keys(calibration ?? {}).length > 0 && (
         <p className="text-[10px] text-denon-muted/40 mt-3">
-          Levels include Audyssey calibration offsets. Trim adjusts relative to calibration.
+          {t("Levels include Audyssey calibration offsets. Trim adjusts relative to calibration.")}
         </p>
       )}
     </div>

@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import type { ReceiverState, SendCommandFn, Zone } from '../types'
 
 interface Props {
@@ -16,9 +17,10 @@ export default function PowerControl({ state, sendCommand, zone = 'main' }: Prop
   return (
     <div className="card flex items-center justify-between">
       <p className="text-sm font-medium text-denon-muted">
-        {power ? 'On' : power === false ? 'Standby' : '—'}
+        {power ? t("On") : power === false ? t("Standby") : '—'}
       </p>
       <button
+        aria-label={power?t("Turn off"):t("Turn on")}
         onClick={() => sendCommand(power ? offCmd : onCmd)}
         className={`w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-200 ${
           power

@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useTvFetch} from './TvProfiles'
 import { useState, useRef, useEffect } from 'react'
 
@@ -93,12 +94,12 @@ export default function VideoPreview({host,fallback}:{host:string;fallback:()=>v
     return ()=>{clearTimeout(idle);clearTimeout(drain);clearTimeout(timeout);document.removeEventListener('visibilitychange',stop);abort.abort();muxer?.destroy()}
   },[host,playing,height,tvFetch,continuous,cycle])
   return <section className="toolbox">
-    <select aria-label="Video resolution" disabled={playing} value={height} onChange={e=>setHeight(e.target.value)}>
+    <select aria-label={t("Video resolution")} disabled={playing} value={height} onChange={e=>setHeight(e.target.value)}>
       {['360','540','720'].map(h=><option key={h} value={h}>{h}p</option>)}
     </select>
-    <label><input disabled={playing} type="checkbox" checked={continuous} onChange={e=>repeat(e.target.checked)}/> Renew while visible</label>
-    <button onClick={()=>{setStatus('');setPlaying(!playing)}}>{playing?'Stop video':continuous?'Start video':'H.264 preview · 2 min'}</button>
-    <p className="text-denon-muted">{status||'Experimental · requires screenrecord on Android TV'}</p>
+    <label><input disabled={playing} type="checkbox" checked={continuous} onChange={e=>repeat(e.target.checked)}/> {t("Renew while visible")}</label>
+    <button onClick={()=>{setStatus('');setPlaying(!playing)}}>{playing?t("Stop video"):continuous?t("Start video"):t("H.264 preview · 2 min")}</button>
+    <p className="text-denon-muted">{t(status||'Experimental · requires screenrecord on Android TV')}</p>
     {playing&&<video key={cycle} className="w-full aspect-video rounded-xl" ref={video} autoPlay muted playsInline controls/>}
   </section>
 }

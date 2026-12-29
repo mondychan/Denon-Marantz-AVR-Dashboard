@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useVolumeTarget} from '../hooks/useVolumeTarget'
 import PowerControl from './PowerControl'
 import MediaControls from './MediaControls'
@@ -27,7 +28,7 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
       <div className="card lg:col-span-2">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider mb-1">Volume</h2>
+            <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider mb-1">{t("Volume")}</h2>
             <p className="text-2xl sm:text-3xl lg:text-4xl font-bold tabular-nums">{localVol ?? '—'}</p>
           </div>
           <div className="flex items-center gap-2">
@@ -39,7 +40,7 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
                   ? 'bg-denon-red/20 text-denon-red ring-1 ring-denon-red/30'
                   : 'bg-denon-surface/70 text-denon-muted hover:bg-denon-border'
               }`}
-              title={muted ? 'Unmute' : 'Mute'}
+              title={muted ? t("Unmute") : t("Mute")}
             >
               <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
                 {muted ? (
@@ -58,7 +59,7 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
           value={localVol ?? 0}
           onChange={change}
           onPointerUp={flush} onKeyUp={flush}
-          aria-label="Volume slider"
+          aria-label={t("Volume slider")}
           className="w-full"
         />
       </div>

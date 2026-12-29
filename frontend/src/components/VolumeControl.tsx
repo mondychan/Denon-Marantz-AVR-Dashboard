@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useVolumeTarget} from '../hooks/useVolumeTarget'
 import type { ReceiverState, SendCommandFn, PostFn } from '../types'
 
@@ -36,7 +37,7 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
                 ? 'bg-denon-red/20 text-denon-red ring-1 ring-denon-red/30'
                 : 'bg-denon-surface/70 text-denon-muted hover:bg-denon-border'
             }`}
-            title={muted ? 'Unmute' : 'Mute'}
+            title={muted ? t("Unmute") : t("Mute")}
           >
             <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
               {muted ? (
@@ -59,7 +60,7 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
         value={displayVol ?? 0}
         onChange={change}
           onPointerUp={flush} onKeyUp={flush}
-          aria-label="Volume slider"
+          aria-label={t("Volume slider")}
         className="w-full"
       />
       <div className="flex justify-between text-[10px] text-denon-muted/50 mt-1.5 px-0.5">

@@ -39,7 +39,7 @@ export default function TvProfiles({state,children}:{state:ReceiverState;childre
   }
   return <>
     <div className="flex flex-wrap gap-2 mb-2 items-center">
-      <select aria-label="TV profile" className="flex-1 min-w-0 bg-denon-surface rounded-xl p-3" value={id} onChange={e=>change(e.target.value)}>
+      <select aria-label={t("TV profile")} className="flex-1 min-w-0 bg-denon-surface rounded-xl p-3" value={id} onChange={e=>change(e.target.value)}>
         {!device&&<option value={id}>{t('Select TV')}</option>}
         {Object.entries(profiles).map(([key,item])=><option key={key} value={key}>{item.name}</option>)}
       </select>

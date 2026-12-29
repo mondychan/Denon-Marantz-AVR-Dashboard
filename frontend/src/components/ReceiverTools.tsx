@@ -46,12 +46,12 @@ export default function ReceiverTools({state,post}:{state:ReceiverState;post:Pos
         setStatus(path.slice(1))
         if(!(await post(path,body)).ok){setStatus('Stopped at '+path.slice(1));return}
       }
-      setStatus(actions.length?'Audio settings sent':'No settings available')
+      setStatus(actions.length?t("Audio settings sent"):t("No settings available"))
     } finally {setBusy(false)}
   }
   async function command(command:string) {
     const result=await post('/command',{command})
-    setStatus(result.ok?'Sent · '+command:'Command failed')
+    setStatus(result.ok?'Sent · '+command:t("Command failed"))
   }
   const [info,setInfo]=useState<Details>()
   async function load(toggle=false) {
@@ -74,40 +74,40 @@ export default function ReceiverTools({state,post}:{state:ReceiverState;post:Pos
     <details open>
       <summary>{t('Audio profiles')}</summary>
       <div className="flex flex-wrap gap-2">
-        <input placeholder="Profile name" maxLength={36} value={name} onChange={e=>setName(e.target.value)}/>
+        <input placeholder={t("Profile name")} maxLength={36} value={name} onChange={e=>setName(e.target.value)}/>
         <button disabled={!name.trim()||!state.power} onClick={()=>save(name.trim())}>{t('Save current')}</button>
-        <button disabled={busy||!state.power||!dynamic_volume} onClick={()=>apply({dynamic_volume:'LIT',subwoofer_level:subwoofer_level==null?undefined:Math.max(38,subwoofer_level-3)})}>Night · −3 dB sub</button>
+        <button disabled={busy||!state.power||!dynamic_volume} onClick={()=>apply({dynamic_volume:'LIT',subwoofer_level:subwoofer_level==null?undefined:Math.max(38,subwoofer_level-3)})}>{t("Night · −3 dB sub")}</button>
         {previous&&<button disabled={busy||!state.power} onClick={()=>apply(previous)}>{t('Restore previous')}</button>}
       </div>
-      {Object.entries(profiles).map(([key,data])=><div key={key} className="flex justify-between gap-2"><button disabled={busy||!state.power} onClick={()=>apply(data)}>{key}</button><button onClick={()=>confirm('Forget '+key+'?')&&save(key,true)}>Forget</button></div>)}
-      <p className="text-denon-muted">MultEQ, Dynamic EQ, Dynamic Volume and sub level only. Master volume stays unchanged.</p>
+      {Object.entries(profiles).map(([key,data])=><div key={key} className="flex justify-between gap-2"><button disabled={busy||!state.power} onClick={()=>apply(data)}>{key}</button><button onClick={()=>confirm('Forget '+key+'?')&&save(key,true)}>{t("Forget")}</button></div>)}
+      <p className="text-denon-muted">{t("MultEQ, Dynamic EQ, Dynamic Volume and sub level only. Master volume stays unchanged.")}</p>
     </details>
     <details><summary>{t('Signal, HDMI & speaker configuration')}</summary>
       <button disabled={busy} onClick={()=>load()}>{t('Read receiver')}</button>
       {info&&<>
-        {info.preset&&<p>Speaker preset {info.preset}</p>}
+        {info.preset&&<p>{t("Speaker preset")} {info.preset}</p>}
         {Object.entries({...info.signal,Distances:info.distances,Speakers:info.sizes,Crossovers:info.crossovers,Delay:info.delay,Audyssey:info.audyssey}).map(([group,items])=>
           items&&Object.keys(items).length>0&&<div key={group}><strong>{group}</strong>
           {Object.entries(items).map(([field,text])=><p className="break-words" key={field}>{field} · {text}</p>)}</div>)}
         {['1','2'].includes(info.delay?.AutoLipSync||'')&&<button disabled={busy||!state.power} onClick={()=>load(true)}>
-          {info.delay?.AutoLipSync==='1'?'Disable':'Enable'} Auto Lip Sync</button>}
+          {info.delay?.AutoLipSync==='1'?t("Disable"):t("Enable")} Auto Lip Sync</button>}
       </>}
     </details>
     <details><summary>{t('Receiver options')}</summary>
-      <p>Quick Select can recall the receiver’s stored volume and source.</p>
+      <p>{t("Quick Select can recall the receiver’s stored volume and source.")}</p>
       <div className="flex flex-wrap gap-2">{[1,2,3,4].map(n=><button key={n} disabled={!state.power} onClick={()=>confirm('Recall Quick Select '+n+' on '+state.receiver_ip+' including volume?')&&command('MSQUICK'+n)}>{info?.names?.[n-1]||'QS '+n}</button>)}</div>
-      {state.ref_level_offset!=null&&<label>Reference offset <select value={state.ref_level_offset} onChange={e=>command('PSREFLEV '+e.target.value.padStart(2,'0'))}>{[0,5,10,15].map(n=><option key={n} value={n}>{n} dB</option>)}</select></label>}
+      {state.ref_level_offset!=null&&<label>{t("Reference offset")} <select value={state.ref_level_offset} onChange={e=>command('PSREFLEV '+e.target.value.padStart(2,'0'))}>{[0,5,10,15].map(n=><option key={n} value={n}>{n} dB</option>)}</select></label>}
       {Object.entries(extended).filter(([key])=>!key.startsWith('Zone 3')).map(([key,value])=><div key={key}>
         <strong>{key} · {value}</strong>
         {['PSCINEMA EQ','PSLFC','PSDEH','SPPR'].includes(key) && (key==='SPPR'||(key!=='PSDEH'&&['ON','OFF'].includes(value))||(key==='PSDEH'&&value==='ON'))&&
           (key==='SPPR'?['1','2']:['ON','OFF']).map(v=><button key={v} onClick={()=>command(key+' '+v)}>{v}</button>)}
         {key==='PSDEH'&&['LOW','MID','HIGH','OFF'].includes(value)&&['OFF','LOW','MID','HIGH'].map(level=>
           <button key={level} disabled={!state.power||level===value} onClick={()=>command('PSDEH '+level)}>{level}</button>)}
-        {key==='PSLFCAMT'&&<select aria-label="Containment amount" value={Number(value)} onChange={e=>command('PSLFCAMT '+e.target.value.padStart(2,'0'))}>
+        {key==='PSLFCAMT'&&<select aria-label={t("Containment amount")} value={Number(value)} onChange={e=>command('PSLFCAMT '+e.target.value.padStart(2,'0'))}>
           {Array.from({length:7},(_,i)=><option key={i} value={i+1}>{i+1}</option>)}</select>}
-        {key==='PSDELAY'&&<input type="number" aria-label="Audio delay in ms" defaultValue={Number(value)} min="0" max="500" onBlur={e=>{if(e.target.value&&e.target.checkValidity()&&Number(value)!==Number(e.target.value)) command('PSDELAY '+e.target.value.padStart(3,'0'))}}/>}
+        {key==='PSDELAY'&&<input type="number" aria-label={t("Audio delay in ms")} defaultValue={Number(value)} min="0" max="500" onBlur={e=>{if(e.target.value&&e.target.checkValidity()&&Number(value)!==Number(e.target.value)) command('PSDELAY '+e.target.value.padStart(3,'0'))}}/>}
       </div>)}
-      <button onClick={()=>post('/refresh')}>Refresh supported settings</button>
+      <button onClick={()=>post('/refresh')}>{t("Refresh supported settings")}</button>
     </details>
     <p role="status">{status}</p>
   </section>

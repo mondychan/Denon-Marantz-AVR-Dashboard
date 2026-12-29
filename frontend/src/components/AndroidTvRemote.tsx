@@ -235,9 +235,9 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     return ()=>{document.body.style.overflow=old}
   },[compact])
   const needsPairing = tv.pairing
-  const statusLabel = tv.connected ? `Remote ${tv.host || ''}` : tv.pairing ? 'Remote pairing' : tv.host ? 'Remote reconnecting...' : 'Remote disconnected'
+  const statusLabel = tv.connected ? `Remote ${tv.host || ''}` : tv.pairing ? t("Remote pairing") : tv.host ? t("Remote reconnecting...") : t("Remote disconnected")
   const statusClass = tv.connected ? 'badge-green' : tv.pairing || tv.host ? 'badge-muted' : 'badge-red'
-  const adbStatusLabel = adb.enabled === false ? 'ADB Disabled' : adb.connected ? 'ADB Connected' : adb.state ? `ADB ${adb.state}` : 'ADB Disconnected'
+  const adbStatusLabel = adb.enabled === false ? t("ADB Disabled") : adb.connected ? t("ADB Connected") : adb.state ? `ADB ${adb.state}` : t("ADB Disconnected")
   const adbStatusClass = adb.connected ? 'badge-green' : adb.enabled === false || adb.state === 'unauthorized' ? 'badge-muted' : 'badge-red'
   const lastError = error || tv.error
   const fb = (label: string) => activeFeedback?.label === label ? activeFeedback.state : null
@@ -285,7 +285,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
       {/* Collapsible Status Bar */}
       {!cardExpanded ? (
         <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-denon-border/30 bg-denon-card/30 backdrop-blur-sm">
-          <span className="text-xs font-semibold text-denon-text">Android TV Info</span>
+          <span className="text-xs font-semibold text-denon-text">{t("Android TV Info")}</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -293,7 +293,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
               className={`${statusClass} cursor-pointer hover:brightness-110 flex items-center gap-1.5`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${tv.connected ? 'bg-denon-green' : 'bg-denon-red'}`} />
-              Remote: {tv.connected ? 'OK' : 'Off'}
+              {t("Remote:")} {tv.connected ? 'OK' : t("Off")}
             </button>
             <button
               type="button"
@@ -304,7 +304,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
               className={`${adbStatusClass} cursor-pointer hover:brightness-110 flex items-center gap-1.5`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${adb.connected ? 'bg-denon-green' : 'bg-denon-red'}`} />
-              ADB: {adb.connected ? 'OK' : 'Off'}
+              ADB: {adb.connected ? 'OK' : t("Off")}
             </button>
           </div>
         </div>
@@ -319,7 +319,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                     type="button"
                     onClick={() => setCardExpanded(false)}
                     className="text-denon-muted hover:text-denon-text transition-colors p-0.5 rounded"
-                    title="Collapse settings"
+                    title={t("Collapse settings")}
                   >
                     <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 15l-6-6-6 6"/></svg>
                   </button>
@@ -337,7 +337,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                   onClick={disconnect}
                   className="text-xs font-medium text-denon-gold hover:text-denon-text disabled:opacity-40"
                 >
-                  Disconnect Remote
+                  {t("Disconnect Remote")}
                 </button>
               )}
               <button
@@ -372,31 +372,31 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
               >
                 <div className="flex justify-between gap-3">
                   <span className="text-denon-muted">Android TV</span>
-                  <span className={connected ? 'text-denon-green' : tv.host ? 'text-denon-muted' : 'text-denon-red'}>{tv.connected ? 'Connected' : tv.host ? 'Reconnecting...' : 'Disconnected'}</span>
+                  <span className={connected ? 'text-denon-green' : tv.host ? 'text-denon-muted' : 'text-denon-red'}>{tv.connected ? t("Connected") : tv.host ? t("Reconnecting...") : t("Disconnected")}</span>
                 </div>
                 <div className="flex justify-between gap-3">
                   <span className="text-denon-muted">IP</span>
                   <span className="font-mono text-denon-text truncate">{tv.host || '-'}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-denon-muted">Device</span>
+                  <span className="text-denon-muted">{t("Device")}</span>
                   <span className="text-denon-text truncate">{tv.device_name || tv.device_info?.model || '-'}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-denon-muted">Last command</span>
+                  <span className="text-denon-muted">{t("Last command")}</span>
                   <span className={lastCommand?.ok === false ? 'text-denon-red' : 'text-denon-text'}>{lastCommand?.label || '-'}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-denon-muted">Latency</span>
+                  <span className="text-denon-muted">{t("Latency")}</span>
                   <span className="text-denon-text">{lastCommand?.latency ? `${lastCommand.latency} ms` : '-'}</span>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <span className="text-denon-muted">Muted</span>
-                  <span className={tv.muted ? 'text-denon-gold' : 'text-denon-text'}>{tv.muted === true ? 'Yes' : tv.muted === false ? 'No' : '-'}</span>
+                  <span className="text-denon-muted">{t("Muted")}</span>
+                  <span className={tv.muted ? 'text-denon-gold' : 'text-denon-text'}>{tv.muted === true ? t("Yes") : tv.muted === false ? t("No") : '-'}</span>
                 </div>
                 {lastError && (
                   <div className="flex justify-between gap-3">
-                    <span className="text-denon-muted">Last error</span>
+                    <span className="text-denon-muted">{t("Last error")}</span>
                     <span className="text-denon-red text-right">{lastError}</span>
                   </div>
                 )}
@@ -416,16 +416,16 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                   className="flex-1 bg-denon-surface border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50"
                 />
                 <button className="btn-primary font-medium" disabled={!manualIp || busy !== null} onClick={() => connect()}>
-                  {busy === '/connect' ? 'Connecting...' : 'Connect'}
+                  {busy === '/connect' ? t("Connecting...") : t("Connect")}
                 </button>
               </div>
 
               <div className="flex gap-2">
                 <button className="btn-ghost flex-1 font-medium" disabled={busy === 'scan'} onClick={scan}>
-                  {busy === 'scan' ? 'Scanning...' : 'Scan network'}
+                  {busy === 'scan' ? t("Scanning...") : t("Scan network")}
                 </button>
                 <button className="btn-ghost flex-1 font-medium" disabled={!manualIp || busy !== null} onClick={() => startPairing()}>
-                  {busy === '/pair/start' ? 'Pairing...' : 'Start pairing'}
+                  {busy === '/pair/start' ? t("Pairing...") : t("Start pairing")}
                 </button>
               </div>
 
@@ -441,7 +441,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                     >
                       <div>
                         <p className="text-sm font-medium text-denon-text">{device.name}</p>
-                        <p className="text-xs text-denon-muted mt-0.5">{device.ip} / Select to connect</p>
+                        <p className="text-xs text-denon-muted mt-0.5">{device.ip} {t("/ Select to connect")}</p>
                       </div>
                       <RemoteIcon type="right" className="w-4 h-4 text-denon-gold" />
                     </button>
@@ -451,18 +451,18 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
 
               {(tv.pairing || needsPairing) && (
                 <div className="bg-denon-surface/70 border border-denon-border rounded-xl p-3 space-y-3">
-                  <p className="text-xs text-denon-muted">Enter the pairing code shown on the TV.</p>
+                  <p className="text-xs text-denon-muted">{t("Enter the pairing code shown on the TV.")}</p>
                   <div className="flex gap-2">
                     <input
                       type="text"
                       value={pairCode}
                       onChange={e => setPairCode(e.target.value.toUpperCase())}
                       onKeyDown={e => e.key === 'Enter' && pairCode.trim() && !busy && finishPairing()}
-                      placeholder="Pairing code"
+                      placeholder={t("Pairing code")}
                       className="flex-1 bg-denon-dark border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50"
                     />
                     <button className="btn-primary font-medium" disabled={!pairCode.trim() || busy !== null} onClick={finishPairing}>
-                      {busy === '/pair/finish' ? 'Confirming...' : 'Confirm'}
+                      {busy === '/pair/finish' ? t("Confirming...") : t("Confirm")}
                     </button>
                   </div>
                 </div>
@@ -487,7 +487,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 <button className="btn-ghost" onClick={()=>focusRemote(false)}>{t('Close')}</button>
               </header>}
               <div className="tv-power-row flex items-center justify-between gap-3">
-                <IconButton label="Power" disabled={!connected} onClick={startPowerConfirm} feedbackState={fb('Power')} className="remote-row-btn w-16 rounded-xl bg-denon-red/80 border-denon-red/50 sm:w-24 sm:rounded-2xl">
+                <IconButton label={t("Power")} disabled={!connected} onClick={startPowerConfirm} feedbackState={fb('Power')} className="remote-row-btn w-16 rounded-xl bg-denon-red/80 border-denon-red/50 sm:w-24 sm:rounded-2xl">
                   <RemoteIcon type="power" className="w-5 h-5 sm:w-6 sm:h-6" />
                 </IconButton>
                 {adb.enabled !== false && (
@@ -505,52 +505,52 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
 
               <div className="relative mx-auto dpad-container aspect-square">
                 <div className="absolute inset-0 rounded-full bg-denon-surface border border-denon-border shadow-inner" />
-                <IconButton label="Up" disabled={!connected} repeat feedbackState={fb('Up')} onClick={(meta) => sendKey(KEYS.up, 'Up', meta)} className="absolute left-1/2 dpad-btn-up -translate-x-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="up" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
-                <IconButton label="Down" disabled={!connected} repeat feedbackState={fb('Down')} onClick={(meta) => sendKey(KEYS.down, 'Down', meta)} className="absolute left-1/2 dpad-btn-down -translate-x-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="down" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
-                <IconButton label="Left" disabled={!connected} repeat feedbackState={fb('Left')} onClick={(meta) => sendKey(KEYS.left, 'Left', meta)} className="absolute top-1/2 dpad-btn-left -translate-y-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="left" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
-                <IconButton label="Right" disabled={!connected} repeat feedbackState={fb('Right')} onClick={(meta) => sendKey(KEYS.right, 'Right', meta)} className="absolute top-1/2 dpad-btn-right -translate-y-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="right" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
+                <IconButton label={t("Up")} disabled={!connected} repeat feedbackState={fb('Up')} onClick={(meta) => sendKey(KEYS.up, 'Up', meta)} className="absolute left-1/2 dpad-btn-up -translate-x-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="up" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
+                <IconButton label={t("Down")} disabled={!connected} repeat feedbackState={fb('Down')} onClick={(meta) => sendKey(KEYS.down, 'Down', meta)} className="absolute left-1/2 dpad-btn-down -translate-x-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="down" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
+                <IconButton label={t("Left")} disabled={!connected} repeat feedbackState={fb('Left')} onClick={(meta) => sendKey(KEYS.left, 'Left', meta)} className="absolute top-1/2 dpad-btn-left -translate-y-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="left" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
+                <IconButton label={t("Right")} disabled={!connected} repeat feedbackState={fb('Right')} onClick={(meta) => sendKey(KEYS.right, 'Right', meta)} className="absolute top-1/2 dpad-btn-right -translate-y-1/2 rounded-3xl border-transparent bg-transparent hover:bg-denon-card/70 active:bg-denon-green/15"><RemoteIcon type="right" className="w-8 h-8 sm:w-10 sm:h-10" /></IconButton>
                 <IconButton label="OK" disabled={!connected} feedbackState={fb('OK')} onClick={() => sendKey(KEYS.ok, 'OK')} className="absolute left-1/2 top-1/2 dpad-btn-ok -translate-x-1/2 -translate-y-1/2 rounded-full bg-denon-card border-denon-border font-light hover:bg-denon-card/80 active:bg-denon-green/15">
                   OK
                 </IconButton>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
-                <IconButton label="Back" disabled={!connected} feedbackState={fb('Back')} onClick={() => sendKey(KEYS.back, 'Back')} className="remote-row-btn rounded-xl sm:rounded-2xl"><RemoteIcon type="back" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
-                <IconButton label="Home" disabled={!connected} feedbackState={fb('Home')} onClick={() => sendKey(KEYS.home, 'Home')} className="remote-row-btn rounded-xl sm:rounded-2xl"><RemoteIcon type="home" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
+                <IconButton label={t("Back")} disabled={!connected} feedbackState={fb('Back')} onClick={() => sendKey(KEYS.back, 'Back')} className="remote-row-btn rounded-xl sm:rounded-2xl"><RemoteIcon type="back" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
+                <IconButton label={t("Home")} disabled={!connected} feedbackState={fb('Home')} onClick={() => sendKey(KEYS.home, 'Home')} className="remote-row-btn rounded-xl sm:rounded-2xl"><RemoteIcon type="home" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
                 <IconButton label="Menu" disabled={!connected} feedbackState={fb('Menu')} onClick={() => sendKey(KEYS.menu, 'Menu')} className="remote-row-btn rounded-xl sm:rounded-2xl"><RemoteIcon type="menu" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
               </div>
 
               <div className="grid grid-cols-3 gap-4 items-center">
                 <div className="remote-knob rounded-full bg-denon-surface border border-denon-border overflow-hidden grid grid-rows-3">
-                  <IconButton label="Volume up" disabled={!connected} repeat feedbackState={fb('Volume up')} onClick={(meta) => sendKey(KEYS.volUp, 'Volume up', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">+</IconButton>
+                  <IconButton label={t("Volume up")} disabled={!connected} repeat feedbackState={fb('Volume up')} onClick={(meta) => sendKey(KEYS.volUp, 'Volume up', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">+</IconButton>
                   <div className="flex items-center justify-center text-denon-text text-sm sm:text-lg select-none">VOL</div>
-                  <IconButton label="Volume down" disabled={!connected} repeat feedbackState={fb('Volume down')} onClick={(meta) => sendKey(KEYS.volDown, 'Volume down', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">-</IconButton>
+                  <IconButton label={t("Volume down")} disabled={!connected} repeat feedbackState={fb('Volume down')} onClick={(meta) => sendKey(KEYS.volDown, 'Volume down', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">-</IconButton>
                 </div>
                 <div className="space-y-2 sm:space-y-3">
                   <IconButton
-                    label={tv.muted ? 'Mute on' : 'Mute'}
+                    label={tv.muted ? t("Mute on") : t("Mute")}
                     disabled={!connected}
                     feedbackState={fb('Mute')}
                     onClick={() => sendKey(KEYS.mute, 'Mute')}
                     className={`w-full remote-row-btn rounded-xl sm:rounded-2xl gap-2 ${tv.muted ? 'border-denon-gold bg-denon-gold/25 text-denon-gold shadow-lg shadow-denon-gold/15' : ''}`}
                   >
                     <RemoteIcon type="mute" className="w-5 h-5 sm:w-6 sm:h-6" />
-                    {tv.muted && <span className="text-[10px] sm:text-xs font-bold tracking-wide">MUTED</span>}
+                    {tv.muted && <span className="text-[10px] sm:text-xs font-bold tracking-wide">{t("MUTED")}</span>}
                   </IconButton>
-                  <IconButton label="Sleep" disabled={!connected} feedbackState={fb('Sleep')} onClick={() => sendKey(KEYS.sleep, 'Sleep')} className="w-full remote-row-btn rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold">SLEEP</IconButton>
+                  <IconButton label={t("Sleep")} disabled={!connected} feedbackState={fb('Sleep')} onClick={() => sendKey(KEYS.sleep, 'Sleep')} className="w-full remote-row-btn rounded-xl sm:rounded-2xl text-xs sm:text-sm font-semibold">{t("SLEEP")}</IconButton>
                 </div>
                 <div className="remote-knob rounded-full bg-denon-surface border border-denon-border overflow-hidden grid grid-rows-3">
-                  <IconButton label="Channel up" disabled={!connected} repeat feedbackState={fb('Channel up')} onClick={(meta) => sendKey(KEYS.chUp, 'Channel up', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">+</IconButton>
+                  <IconButton label={t("Channel up")} disabled={!connected} repeat feedbackState={fb('Channel up')} onClick={(meta) => sendKey(KEYS.chUp, 'Channel up', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">+</IconButton>
                   <div className="flex items-center justify-center text-denon-text text-sm sm:text-lg select-none">CH</div>
-                  <IconButton label="Channel down" disabled={!connected} repeat feedbackState={fb('Channel down')} onClick={(meta) => sendKey(KEYS.chDown, 'Channel down', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">-</IconButton>
+                  <IconButton label={t("Channel down")} disabled={!connected} repeat feedbackState={fb('Channel down')} onClick={(meta) => sendKey(KEYS.chDown, 'Channel down', meta)} className="rounded-none border-0 bg-transparent text-2xl sm:text-4xl">-</IconButton>
                 </div>
               </div>
 
               <div className="grid grid-cols-4 gap-3">
-                <IconButton label="Previous" disabled={!connected} repeat feedbackState={fb('Previous')} onClick={(meta) => sendKey(KEYS.prev, 'Previous', meta)} className="remote-media-btn rounded-full"><RemoteIcon type="prev" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
-                <IconButton label="Stop" disabled={!connected} feedbackState={fb('Stop')} onClick={() => sendKey(KEYS.stop, 'Stop')} className="remote-media-btn rounded-full"><RemoteIcon type="stop" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
-                <IconButton label="Play/Pause" disabled={!connected} feedbackState={fb('Play/Pause')} onClick={() => sendKey(KEYS.playPause, 'Play/Pause')} className="remote-media-btn rounded-full"><RemoteIcon type="playPause" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
-                <IconButton label="Next" disabled={!connected} repeat feedbackState={fb('Next')} onClick={(meta) => sendKey(KEYS.next, 'Next', meta)} className="remote-media-btn rounded-full"><RemoteIcon type="next" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
+                <IconButton label={t("Previous")} disabled={!connected} repeat feedbackState={fb('Previous')} onClick={(meta) => sendKey(KEYS.prev, 'Previous', meta)} className="remote-media-btn rounded-full"><RemoteIcon type="prev" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
+                <IconButton label={t("Stop")} disabled={!connected} feedbackState={fb('Stop')} onClick={() => sendKey(KEYS.stop, 'Stop')} className="remote-media-btn rounded-full"><RemoteIcon type="stop" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
+                <IconButton label={t("Play/Pause")} disabled={!connected} feedbackState={fb('Play/Pause')} onClick={() => sendKey(KEYS.playPause, 'Play/Pause')} className="remote-media-btn rounded-full"><RemoteIcon type="playPause" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
+                <IconButton label={t("Next")} disabled={!connected} repeat feedbackState={fb('Next')} onClick={(meta) => sendKey(KEYS.next, 'Next', meta)} className="remote-media-btn rounded-full"><RemoteIcon type="next" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
               </div>
 
               <div className="tv-keyboard flex gap-2">
@@ -559,7 +559,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                   value={text}
                   onChange={e => setText(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && sendText()}
-                  placeholder="Send text to Android TV"
+                  placeholder={t("Send text to Android TV")}
                   disabled={!connected}
                   className="flex-1 bg-denon-surface border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50 disabled:opacity-40 remote-text-input"
                 />
@@ -567,7 +567,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                   try{setText(await navigator.clipboard.readText())}catch{alert('Paste into the text field using your keyboard.')}
                 }}>{t('Paste')}</button>}
                 <button className="btn-primary font-medium remote-row-btn px-4 rounded-xl" disabled={!connected || !text.trim() || busy !== null} onClick={sendText}>
-                  Send
+                  {t("Send")}
                 </button>
               </div>
             </div>
@@ -602,16 +602,16 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                   <RemoteIcon type="power" className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-semibold text-denon-text">Power off Android TV</h3>
-                  <p className="text-xs text-denon-muted mt-0.5">Confirmation expires in {powerCountdown}s.</p>
+                  <h3 className="text-base font-semibold text-denon-text">{t("Power off Android TV")}</h3>
+                  <p className="text-xs text-denon-muted mt-0.5">{t("Confirmation expires in")} {powerCountdown}s.</p>
                 </div>
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <button type="button" className="btn-ghost font-medium" onClick={cancelPowerConfirm}>
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button type="button" className="btn-danger font-medium" onClick={confirmPowerNow}>
-                  Power off now
+                  {t("Power off now")}
                 </button>
               </div>
             </motion.div>

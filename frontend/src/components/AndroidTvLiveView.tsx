@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useRef, useState } from 'react'
 
@@ -236,31 +237,31 @@ export default function AndroidTvLiveView({
         value={quality}
         onChange={e => setQuality(e.target.value as 'low' | 'medium' | 'full')}
         className="h-9 rounded-xl border border-denon-border bg-denon-surface px-3 py-1 text-xs font-semibold text-denon-text"
-        title="Screenshot quality"
+        title={t("Screenshot quality")}
       >
         {Object.entries(SCREENSHOT_PRESETS).map(([id, preset]) => (
-          <option key={id} value={id}>{preset.label}</option>
+          <option key={id} value={id}>{t(preset.label)}</option>
         ))}
       </select>
       <select
         value={interval}
         onChange={e => setIntervalPreset(e.target.value as 'fast' | 'balanced' | 'slow')}
         className="h-9 rounded-xl border border-denon-border bg-denon-surface px-3 py-1 text-xs font-semibold text-denon-text"
-        title="Live refresh interval"
+        title={t("Live refresh interval")}
       >
         {Object.entries(LIVE_INTERVALS).map(([id, preset]) => (
-          <option key={id} value={id}>{preset.label}</option>
+          <option key={id} value={id}>{t(preset.label)}</option>
         ))}
       </select>
-      <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> After key</label>
-      {captured>0 && <time className="text-xs">{age}s ago</time>}
+      <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> {t("After key")}</label>
+      {captured>0 && <time className="text-xs">{age}{t("s ago")}</time>}
       <TinyButton disabled={!adbConnected || busy} onClick={() => refreshScreenshot()} className="bg-denon-surface text-denon-text border border-denon-border">
-        Screenshot
+        {t("Screenshot")}
       </TinyButton>
       <button
         type="button"
-        aria-label="Live screenshot refresh"
-        title="Live refresh"
+        aria-label={t("Live screenshot refresh")}
+        title={t("Live refresh")}
         disabled={!adbConnected}
         onClick={() => setLive(value => !value)}
         className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed ${
@@ -278,8 +279,8 @@ export default function AndroidTvLiveView({
       </button>
       <button
         type="button"
-        aria-label="Open fullscreen live view"
-        title="Fullscreen"
+        aria-label={t("Open fullscreen live view")}
+        title={t("Fullscreen")}
         disabled={!screenshotUrl}
         onClick={openFullscreen}
         className="flex h-9 w-9 items-center justify-center rounded-xl border border-denon-border bg-denon-surface text-denon-text transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
@@ -307,8 +308,8 @@ export default function AndroidTvLiveView({
             <path d="M8 21h8" />
             <path d="M12 17v4" />
           </svg>
-          Live view
-          {!adbConnected && <span className="text-denon-red">ADB off</span>}
+          {t("Live view")}
+          {!adbConnected && <span className="text-denon-red">{t("ADB off")}</span>}
         </button>
         {fullscreen && (
           <LiveViewModal
@@ -329,7 +330,7 @@ export default function AndroidTvLiveView({
       <div className={`${isMini ? 'rounded-xl border border-denon-border/50 bg-denon-card/60 p-2' : 'rounded-xl border border-denon-border/50 bg-denon-surface/40 p-3 space-y-3'} ${className}`}>
         {!isMini && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold text-denon-muted uppercase">Live View</h3>
+            <h3 className="text-xs font-semibold text-denon-muted uppercase">{t("Live View")}</h3>
             {controls}
           </div>
         )}
@@ -337,12 +338,12 @@ export default function AndroidTvLiveView({
         {isMini && (
           <div className="mb-2 flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-semibold text-denon-muted uppercase">Live View</p>
-              <p className="text-[11px] text-denon-muted">{live ? intervalPreset.label : 'Tap to expand'}</p>
+              <p className="text-xs font-semibold text-denon-muted uppercase">{t("Live View")}</p>
+              <p className="text-[11px] text-denon-muted">{live ? t(intervalPreset.label) : t("Tap to expand")}</p>
             </div>
             <button
               type="button"
-              aria-label="Toggle mini live refresh"
+              aria-label={t("Toggle mini live refresh")}
               disabled={!adbConnected}
               onClick={() => setLive(value => !value)}
               className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-all active:scale-95 disabled:opacity-40 ${
@@ -368,7 +369,7 @@ export default function AndroidTvLiveView({
           {screenshotUrl ? (
             <img src={screenshotUrl} alt="Android TV screenshot" className="h-full w-full object-contain" />
           ) : (
-            <span className="text-xs text-denon-muted">{adbConnected ? 'No screenshot' : 'ADB disconnected'}</span>
+            <span className="text-xs text-denon-muted">{adbConnected ? t("No screenshot") : t("ADB disconnected")}</span>
           )}
           {busy && (
             <span className="absolute right-2 top-2 h-4 w-4 rounded-full border-2 border-denon-gold/30 border-t-denon-gold animate-spin" />
@@ -383,13 +384,13 @@ export default function AndroidTvLiveView({
 
         {isMini && (
           <div className="mt-2 flex gap-2">
-            <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> After key</label>
-      {captured>0 && <time className="text-xs">{age}s ago</time>}
+            <label className="text-xs"><input type="checkbox" checked={afterKey} onChange={e=>setAfterKey(e.target.checked)}/> {t("After key")}</label>
+      {captured>0 && <time className="text-xs">{age}{t("s ago")}</time>}
       <TinyButton disabled={!adbConnected || busy} onClick={() => refreshScreenshot()} className="flex-1 bg-denon-surface text-denon-text border border-denon-border">
-              Refresh
+              {t("Refresh")}
             </TinyButton>
             <TinyButton disabled={!screenshotUrl} onClick={openFullscreen} className="flex-1 bg-denon-gold text-denon-dark">
-              Open
+              {t("Open")}
             </TinyButton>
           </div>
         )}
@@ -423,15 +424,15 @@ function LiveViewModal({ screenshotUrl, controls, remoteConnected, adbConnected,
     <div className="fixed inset-0 z-50 flex flex-col bg-black/95 p-3 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-denon-text">Android TV Live View</h3>
+          <h3 className="text-sm font-semibold text-denon-text">{t("Android TV Live View")}</h3>
           <p className="text-xs text-denon-muted">
-            {adbConnected ? remoteConnected ? 'Overlay controls enabled' : 'Remote disconnected' : 'ADB disconnected'}
+            {adbConnected ? remoteConnected ? t("Overlay controls enabled") : t("Remote disconnected") : t("ADB disconnected")}
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {controls}
           <TinyButton onClick={onClose} className="bg-denon-surface text-denon-text border border-denon-border">
-            Close
+            {t("Close")}
           </TinyButton>
         </div>
       </div>
@@ -440,22 +441,22 @@ function LiveViewModal({ screenshotUrl, controls, remoteConnected, adbConnected,
         {screenshotUrl ? (
           <img src={screenshotUrl} alt="Android TV fullscreen live view" className="h-full w-full object-contain" />
         ) : (
-          <div className="flex h-full items-center justify-center text-sm text-denon-muted">No screenshot</div>
+          <div className="flex h-full items-center justify-center text-sm text-denon-muted">{t("No screenshot")}</div>
         )}
 
-        <button aria-label="Up" disabled={!remoteConnected} onClick={() => onRemoteKey('up')} className="absolute left-1/4 right-1/4 top-0 h-1/4 rounded-b-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
-        <button aria-label="Down" disabled={!remoteConnected} onClick={() => onRemoteKey('down')} className="absolute bottom-0 left-1/4 right-1/4 h-1/4 rounded-t-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
-        <button aria-label="Left" disabled={!remoteConnected} onClick={() => onRemoteKey('left')} className="absolute bottom-1/4 left-0 top-1/4 w-1/4 rounded-r-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
-        <button aria-label="Right" disabled={!remoteConnected} onClick={() => onRemoteKey('right')} className="absolute bottom-1/4 right-0 top-1/4 w-1/4 rounded-l-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
+        <button aria-label={t("Up")} disabled={!remoteConnected} onClick={() => onRemoteKey('up')} className="absolute left-1/4 right-1/4 top-0 h-1/4 rounded-b-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
+        <button aria-label={t("Down")} disabled={!remoteConnected} onClick={() => onRemoteKey('down')} className="absolute bottom-0 left-1/4 right-1/4 h-1/4 rounded-t-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
+        <button aria-label={t("Left")} disabled={!remoteConnected} onClick={() => onRemoteKey('left')} className="absolute bottom-1/4 left-0 top-1/4 w-1/4 rounded-r-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
+        <button aria-label={t("Right")} disabled={!remoteConnected} onClick={() => onRemoteKey('right')} className="absolute bottom-1/4 right-0 top-1/4 w-1/4 rounded-l-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
         <button aria-label="OK" disabled={!remoteConnected} onClick={() => onRemoteKey('ok')} className="absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/15 bg-black/10 text-sm font-semibold text-white/40 hover:bg-white/10 hover:text-white focus:bg-white/10 disabled:pointer-events-none sm:h-36 sm:w-36">
           OK
         </button>
 
         <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2 rounded-2xl border border-white/10 bg-black/70 p-2 backdrop-blur">
-          <OverlayButton label="Back" disabled={!remoteConnected} onClick={() => onRemoteKey('back')} />
-          <OverlayButton label="Home" disabled={!remoteConnected} onClick={() => onRemoteKey('home')} />
+          <OverlayButton label={t("Back")} disabled={!remoteConnected} onClick={() => onRemoteKey('back')} />
+          <OverlayButton label={t("Home")} disabled={!remoteConnected} onClick={() => onRemoteKey('home')} />
           <OverlayButton label="Menu" disabled={!remoteConnected} onClick={() => onRemoteKey('menu')} />
-          <OverlayButton label="Play/Pause" disabled={!remoteConnected} onClick={() => onRemoteKey('playPause')} />
+          <OverlayButton label={t("Play/Pause")} disabled={!remoteConnected} onClick={() => onRemoteKey('playPause')} />
         </div>
       </div>
     </div>

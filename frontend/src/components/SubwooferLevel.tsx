@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useState, useRef, useCallback, useEffect } from 'react'
 import type { ReceiverState, PostFn } from '../types'
 
@@ -34,7 +35,7 @@ export default function SubwooferLevel({ state, post, index=1 }: Props) {
   return (
     <div className="card p-4">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-medium text-denon-muted">Subwoofer {index} Level</h2>
+        <h2 className="text-sm font-medium text-denon-muted">Subwoofer {index} {t("Level")}</h2>
         <span className="text-xs tabular-nums text-denon-text">{dB(level)} dB</span>
       </div>
       <input

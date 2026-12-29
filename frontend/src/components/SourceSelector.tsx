@@ -180,7 +180,7 @@ export default function SourceSelector({ state, sendCommand, sources, sourceName
                   whileHover={{ scale: 1.15 }}
                   whileTap={{ scale: 0.88 }}
                   className="absolute bottom-1.5 right-1.5 p-1 rounded-lg bg-denon-surface/80 hover:bg-denon-gold/20 hover:text-denon-gold text-denon-muted transition-all cursor-pointer"
-                  title="Browse stations"
+                  title={t("Browse stations")}
                 >
                   <RadioTowerIcon />
                 </motion.span>

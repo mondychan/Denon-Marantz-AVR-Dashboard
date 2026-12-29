@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import type { ReceiverState, PostFn } from '../types'
 
 interface Props {
@@ -20,7 +21,7 @@ export default function AudioSettings({ state, post }: Props) {
 
   return (
     <div className="card p-4 space-y-5">
-      <h2 className="text-sm font-medium text-denon-muted">Audio Settings</h2>
+      <h2 className="text-sm font-medium text-denon-muted">{t("Audio Settings")}</h2>
 
       {/* MultEQ */}
       <div>
@@ -36,7 +37,7 @@ export default function AudioSettings({ state, post }: Props) {
                   : 'bg-denon-surface text-denon-muted hover:bg-denon-border'
               }`}
             >
-              {multeqLabels[m]}
+              {t(multeqLabels[m])}
             </button>
           ))}
         </div>
@@ -53,7 +54,7 @@ export default function AudioSettings({ state, post }: Props) {
               : 'bg-denon-surface text-denon-muted'
           }`}
         >
-          {dynamicEq ? 'On' : 'Off'}
+          {dynamicEq ? t("On") : t("Off")}
         </button>
       </div>
 
@@ -71,7 +72,7 @@ export default function AudioSettings({ state, post }: Props) {
                   : 'bg-denon-surface text-denon-muted hover:bg-denon-border'
               }`}
             >
-              {dynVolLabels[m]}
+              {t(dynVolLabels[m])}
             </button>
           ))}
         </div>
@@ -79,7 +80,7 @@ export default function AudioSettings({ state, post }: Props) {
 
       {/* Eco Mode */}
       <div>
-        <span className="text-xs text-denon-muted block mb-2">Eco Mode</span>
+        <span className="text-xs text-denon-muted block mb-2">{t("Eco Mode")}</span>
         <div className="flex gap-1.5">
           {ecoModes.map(m => (
             <button
@@ -91,7 +92,7 @@ export default function AudioSettings({ state, post }: Props) {
                   : 'bg-denon-surface text-denon-muted hover:bg-denon-border'
               }`}
             >
-              {m === 'ON' ? 'On' : m === 'AUTO' ? 'Auto' : 'Off'}
+              {m === 'ON' ? t("On") : m === 'AUTO' ? 'Auto' : t("Off")}
             </button>
           ))}
         </div>
@@ -99,17 +100,17 @@ export default function AudioSettings({ state, post }: Props) {
 
       {/* Sleep Timer */}
       <div className="flex items-center justify-between">
-        <span className="text-xs text-denon-muted">Sleep Timer</span>
+        <span className="text-xs text-denon-muted">{t("Sleep Timer")}</span>
         <div className="flex items-center gap-2">
           <span className="text-xs tabular-nums text-denon-text">
-            {sleepTimer ? `${sleepTimer} min` : 'Off'}
+            {sleepTimer ? `${sleepTimer} min` : t("Off")}
           </span>
           <select
             value={sleepTimer ?? ''}
             onChange={(e) => post('/sleep', { minutes: e.target.value ? parseInt(e.target.value) : 0 })}
             className="bg-denon-surface text-denon-text text-xs rounded-lg px-2 py-1.5 border border-denon-border"
           >
-            <option value="">Off</option>
+            <option value="">{t("Off")}</option>
             <option value="10">10 min</option>
             <option value="20">20 min</option>
             <option value="30">30 min</option>

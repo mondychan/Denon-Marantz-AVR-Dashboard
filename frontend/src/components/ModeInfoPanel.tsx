@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import { useEffect, useRef } from 'react'
 import type { SoundModeEntry } from '../types'
 
@@ -30,7 +31,7 @@ export default function ModeInfoPanel({ modeName, modeInfo, onClose }: Props) {
         <button
           onClick={onClose}
           className="w-5 h-5 rounded-full flex items-center justify-center text-denon-muted hover:text-denon-text hover:bg-denon-surface transition-colors text-xs"
-          aria-label="Close info"
+          aria-label={t("Close info")}
         >
           ✕
         </button>
@@ -39,7 +40,7 @@ export default function ModeInfoPanel({ modeName, modeInfo, onClose }: Props) {
         {FIELDS.map(({ key, label }) => (
           modeInfo[key] && (
             <div key={key}>
-              <div className="text-[10px] uppercase tracking-wider text-denon-muted mb-0.5">{label}</div>
+              <div className="text-[10px] uppercase tracking-wider text-denon-muted mb-0.5">{t(label)}</div>
               <div className="text-xs text-denon-text leading-relaxed">{modeInfo[key]}</div>
             </div>
           )

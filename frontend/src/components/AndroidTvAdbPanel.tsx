@@ -1,3 +1,4 @@
+import {t} from '../locale'
 import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useMemo, useState } from 'react'
 import VideoPreview from './VideoPreview'
@@ -80,7 +81,7 @@ export default function AndroidTvAdbPanel({
   const current = status?.current_app || { package: null, activity: null, name: null }
   const diagnostics = status?.diagnostics || {}
   const storage = diagnostics.storage
-  const statusLabel = status?.enabled === false ? 'ADB Disabled' : connected ? 'ADB Connected' : status?.state ? `ADB ${status.state}` : 'ADB Disconnected'
+  const statusLabel = status?.enabled === false ? t("ADB Disabled") : connected ? t("ADB Connected") : status?.state ? `ADB ${status.state}` : t("ADB Disconnected")
   const showScreen = mode === 'all' || mode === 'screen'
   const showApps = mode === 'all' || mode === 'apps'
   const showAdb = mode === 'all' || mode === 'adb'
@@ -333,18 +334,18 @@ export default function AndroidTvAdbPanel({
               className="bg-denon-surface border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50"
             />
             <TinyButton disabled={!host.trim() || Boolean(busy) || status?.enabled === false} onClick={connect} className="bg-denon-gold text-denon-dark">
-              Connect
+              {t("Connect")}
             </TinyButton>
             <TinyButton disabled={!connected || Boolean(busy)} onClick={disconnect} className="bg-denon-surface text-denon-text border border-denon-border">
-              Disconnect
+              {t("Disconnect")}
             </TinyButton>
           </div>
 
           <div className="rounded-xl border border-denon-border/50 bg-denon-surface/40 p-3 space-y-3">
             <div>
-              <h3 className="text-xs font-semibold text-denon-muted uppercase">Pair ADB</h3>
+              <h3 className="text-xs font-semibold text-denon-muted uppercase">{t("Pair ADB")}</h3>
               <p className="mt-1 text-[11px] text-denon-muted">
-                Use the pairing port and code shown by Wireless debugging on the Android TV.
+                {t("Use the pairing port and code shown by Wireless debugging on the Android TV.")}
               </p>
             </div>
             <div className="grid gap-2 sm:grid-cols-[1fr_7rem_8rem_auto]">
@@ -369,19 +370,19 @@ export default function AndroidTvAdbPanel({
                 value={pairCode}
                 onChange={e => setPairCode(e.target.value.toUpperCase())}
                 onKeyDown={e => e.key === 'Enter' && host.trim() && pairPort && pairCode.trim() && pair()}
-                placeholder="Code"
+                placeholder={t("Code")}
                 className="bg-denon-dark border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50"
               />
               <TinyButton disabled={!host.trim() || !pairPort || !pairCode.trim() || Boolean(busy) || status?.enabled === false} onClick={pair} className="bg-denon-gold text-denon-dark">
-                Pair
+                {t("Pair")}
               </TinyButton>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
             <Info label="Android" value={status?.android_version} />
-            <Info label="Build" value={status?.build} />
-            <Info label="Resolution" value={status?.resolution} />
+            <Info label={t("Build")} value={status?.build} />
+            <Info label={t("Resolution")} value={status?.resolution} />
             <Info label="IP" value={diagnostics.wifi_ip} mono />
           </div>
         </div>
@@ -397,12 +398,12 @@ export default function AndroidTvAdbPanel({
       <div className="rounded-xl border border-denon-border/50 bg-denon-surface/40 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-semibold text-denon-muted uppercase">Current app</p>
+            <p className="text-xs font-semibold text-denon-muted uppercase">{t("Current app")}</p>
             <p className="mt-1 text-sm text-denon-text">{current.name || current.package || '-'}</p>
             <p className="text-[11px] text-denon-muted font-mono truncate">{current.activity || current.package || '-'}</p>
           </div>
           <TinyButton disabled={!connected} onClick={refreshCurrent} className="bg-denon-surface text-denon-text border border-denon-border">
-            Refresh
+            {t("Refresh")}
           </TinyButton>
         </div>
       </div>
@@ -420,31 +421,31 @@ export default function AndroidTvAdbPanel({
         {showAdb && (
         <div className="rounded-xl border border-denon-border/50 bg-denon-surface/40 p-3 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-semibold text-denon-muted uppercase">Diagnostics</h3>
+            <h3 className="text-xs font-semibold text-denon-muted uppercase">{t("Diagnostics")}</h3>
             <TinyButton disabled={!connected} onClick={refreshDiagnostics} className="bg-denon-surface text-denon-text border border-denon-border">
-              Refresh
+              {t("Refresh")}
             </TinyButton>
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <Info label="Ping" value={diagnostics.ping === true ? 'OK' : diagnostics.ping === false ? 'Fail' : '-'} />
-            <Info label="Storage" value={storage ? `${formatKb(storage.available_kb)} free` : '-'} />
-            <Info label="Used" value={storage?.used_percent} />
-            <Info label="Last check" value={status?.verified_at?new Date(status.verified_at*1000).toLocaleTimeString():'—'}/>
-            <Info label="Auto connect" value={status?.auto_connect===false?'Off':'On'}/>
-            <Info label="Last error" value={diagnostics.last_error || status?.last_error || '-'} />
+            <Info label="Ping" value={diagnostics.ping === true ? 'OK' : diagnostics.ping === false ? t("Fail") : '-'} />
+            <Info label={t("Storage")} value={storage ? `${formatKb(storage.available_kb)} free` : '-'} />
+            <Info label={t("Used")} value={storage?.used_percent} />
+            <Info label={t("Last check")} value={status?.verified_at?new Date(status.verified_at*1000).toLocaleTimeString():'—'}/>
+            <Info label={t("Auto connect")} value={status?.auto_connect===false?t("Off"):t("On")}/>
+            <Info label={t("Last error")} value={diagnostics.last_error || status?.last_error || '-'} />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <TinyButton disabled={!connected} onClick={() => runPower('wake')} className="bg-denon-surface text-denon-text border border-denon-border">
-              Wake
+              {t("Wake")}
             </TinyButton>
             <TinyButton disabled={!connected} onClick={() => startPowerConfirm('sleep')} className="bg-denon-surface text-denon-text border border-denon-border">
-              Sleep
+              {t("Sleep")}
             </TinyButton>
             <TinyButton disabled={!connected} onClick={() => startPowerConfirm('power')} className="bg-denon-surface text-denon-text border border-denon-border">
-              Power
+              {t("Power")}
             </TinyButton>
             <TinyButton disabled={!connected} onClick={() => startPowerConfirm('reboot')} className="bg-denon-red/20 text-denon-red border border-denon-red/40">
-              Reboot
+              {t("Reboot")}
             </TinyButton>
           </div>
         </div>
@@ -455,31 +456,31 @@ export default function AndroidTvAdbPanel({
       {!showScreen && showAdb && (
       <div className="rounded-xl border border-denon-border/50 bg-denon-surface/40 p-3 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-denon-muted uppercase">Diagnostics</h3>
+          <h3 className="text-xs font-semibold text-denon-muted uppercase">{t("Diagnostics")}</h3>
           <TinyButton disabled={!connected} onClick={refreshDiagnostics} className="bg-denon-surface text-denon-text border border-denon-border">
-            Refresh
+            {t("Refresh")}
           </TinyButton>
         </div>
         <div className="grid grid-cols-2 gap-2 text-xs">
-          <Info label="Ping" value={diagnostics.ping === true ? 'OK' : diagnostics.ping === false ? 'Fail' : '-'} />
-          <Info label="Storage" value={storage ? `${formatKb(storage.available_kb)} free` : '-'} />
-          <Info label="Used" value={storage?.used_percent} />
-          <Info label="Last check" value={status?.verified_at?new Date(status.verified_at*1000).toLocaleTimeString():'—'}/>
-            <Info label="Auto connect" value={status?.auto_connect===false?'Off':'On'}/>
-            <Info label="Last error" value={diagnostics.last_error || status?.last_error || '-'} />
+          <Info label="Ping" value={diagnostics.ping === true ? 'OK' : diagnostics.ping === false ? t("Fail") : '-'} />
+          <Info label={t("Storage")} value={storage ? `${formatKb(storage.available_kb)} free` : '-'} />
+          <Info label={t("Used")} value={storage?.used_percent} />
+          <Info label={t("Last check")} value={status?.verified_at?new Date(status.verified_at*1000).toLocaleTimeString():'—'}/>
+            <Info label={t("Auto connect")} value={status?.auto_connect===false?t("Off"):t("On")}/>
+            <Info label={t("Last error")} value={diagnostics.last_error || status?.last_error || '-'} />
         </div>
         <div className="grid grid-cols-2 gap-2">
           <TinyButton disabled={!connected} onClick={() => runPower('wake')} className="bg-denon-surface text-denon-text border border-denon-border">
-            Wake
+            {t("Wake")}
           </TinyButton>
           <TinyButton disabled={!connected} onClick={() => startPowerConfirm('sleep')} className="bg-denon-surface text-denon-text border border-denon-border">
-            Sleep
+            {t("Sleep")}
           </TinyButton>
           <TinyButton disabled={!connected} onClick={() => startPowerConfirm('power')} className="bg-denon-surface text-denon-text border border-denon-border">
-            Power
+            {t("Power")}
           </TinyButton>
           <TinyButton disabled={!connected} onClick={() => startPowerConfirm('reboot')} className="bg-denon-red/20 text-denon-red border border-denon-red/40">
-            Reboot
+            {t("Reboot")}
           </TinyButton>
         </div>
       </div>
@@ -488,9 +489,9 @@ export default function AndroidTvAdbPanel({
       {showApps && (
       <div className="rounded-xl border border-denon-border/50 bg-denon-surface/40 p-3 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-semibold text-denon-muted uppercase">Apps</h3>
+          <h3 className="text-xs font-semibold text-denon-muted uppercase">{t("Apps")}</h3>
           <TinyButton disabled={!connected} onClick={()=>loadApps(true)} className="bg-denon-surface text-denon-text border border-denon-border">
-            Refresh
+            {t("Refresh")}
           </TinyButton>
         </div>
         {connected&&Array.isArray(recent)&&<div className="flex flex-wrap gap-2">{recent.map(item=><TinyButton key={item.package} className="bg-denon-surface" onClick={()=>launchApp(item)}>{item.name}</TinyButton>)}</div>}
@@ -498,7 +499,7 @@ export default function AndroidTvAdbPanel({
           type="text"
           value={query}
           onChange={e => setQuery(e.target.value)}
-          placeholder="Search apps"
+          placeholder={t("Search apps")}
           className="w-full bg-denon-dark border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50"
         />
         <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
@@ -510,25 +511,25 @@ export default function AndroidTvAdbPanel({
               </button>
               <div className="grid grid-cols-2 gap-1">
                 <TinyButton className="bg-denon-surface" onClick={async()=>{
-                  if(confirm((app.disabled?'Enable ':'Disable ')+app.package+' on '+status?.host+'?')){
+                  if(confirm((app.disabled?t("Enable"):t("Disable"))+" "+app.package+' on '+status?.host+'?')){
                     if(await request('/apps/enabled',{package:app.package,enabled:!!app.disabled},'POST'))await loadApps(true)
                   }
-                }}>{app.disabled?'Enable':'Disable'}</TinyButton>
+                }}>{app.disabled?t("Enable"):t("Disable")}</TinyButton>
                 <TinyButton onClick={() => toggleFavorite(app)} className={`${app.favorite ? 'bg-denon-gold text-denon-dark' : 'bg-denon-surface text-denon-text border border-denon-border'}`}>
-                  Fav
+                  {t("Fav")}
                 </TinyButton>
                 <TinyButton onClick={() => forceStopApp(app)} className="bg-denon-red/10 text-denon-red border border-denon-red/30">
-                  Stop
+                  {t("Stop")}
                 </TinyButton>
                 <TinyButton onClick={() => startUninstallConfirm(app)} className="bg-denon-red/20 text-denon-red border border-denon-red/40">
-                  Remove
+                  {t("Remove")}
                 </TinyButton>
               </div>
             </div>
           ))}
           {connected && filteredApps.length === 0 && (
             <div className="rounded-xl border border-denon-border/50 bg-denon-card/50 p-3 text-xs text-denon-muted">
-              No apps
+              {t("No apps")}
             </div>
           )}
         </div>
@@ -542,12 +543,12 @@ export default function AndroidTvAdbPanel({
           value={text}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && sendText()}
-          placeholder="Send text over ADB"
+          placeholder={t("Send text over ADB")}
           disabled={!connected}
           className="flex-1 bg-denon-surface border border-denon-border rounded-xl px-3 py-2 text-sm text-denon-text placeholder-denon-muted focus:outline-none focus:border-denon-gold/50 disabled:opacity-40"
         />
         <TinyButton disabled={!connected || !text.trim()} onClick={sendText} className="bg-denon-gold text-denon-dark">
-          Send
+          {t("Send")}
         </TinyButton>
       </div>
       )}
@@ -555,18 +556,18 @@ export default function AndroidTvAdbPanel({
       {powerConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
           <div className="w-full max-w-sm rounded-2xl border border-denon-border bg-denon-card p-5 shadow-2xl">
-            <h3 className="text-base font-semibold text-denon-text">{powerConfirm === 'reboot' ? 'Reboot Android TV' : 'ADB power action'}</h3>
-            <p className="text-xs text-denon-muted mt-1">{powerConfirm} confirmation expires in {powerCountdown}s.</p>
+            <h3 className="text-base font-semibold text-denon-text">{powerConfirm === 'reboot' ? t("Reboot Android TV") : t("ADB power action")}</h3>
+            <p className="text-xs text-denon-muted mt-1">{powerConfirm} {t("confirmation expires in")} {powerCountdown}s.</p>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" className="btn-ghost" onClick={cancelPowerConfirm}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button type="button" className={powerConfirm === 'reboot' ? 'btn-danger' : 'btn-primary'} onClick={() => {
                 const action = powerConfirm
                 cancelPowerConfirm()
                 runPower(action)
               }}>
-                Run now
+                {t("Run now")}
               </button>
             </div>
           </div>
@@ -576,21 +577,21 @@ export default function AndroidTvAdbPanel({
       {uninstallConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
           <div className="w-full max-w-sm rounded-2xl border border-denon-border bg-denon-card p-5 shadow-2xl">
-            <h3 className="text-base font-semibold text-denon-text">Uninstall app</h3>
+            <h3 className="text-base font-semibold text-denon-text">{t("Uninstall app")}</h3>
             <p className="text-xs text-denon-muted mt-1">
-              {uninstallConfirm.name || uninstallConfirm.package} confirmation expires in {uninstallCountdown}s.
+              {uninstallConfirm.name || uninstallConfirm.package} {t("confirmation expires in")} {uninstallCountdown}s.
             </p>
             <p className="mt-2 truncate font-mono text-[11px] text-denon-muted">{uninstallConfirm.package}</p>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button type="button" className="btn-ghost" onClick={cancelUninstallConfirm}>
-                Cancel
+                {t("Cancel")}
               </button>
               <button type="button" className="btn-danger" onClick={() => {
                 const app = uninstallConfirm
                 cancelUninstallConfirm()
                 uninstallApp(app)
               }}>
-                Remove now
+                {t("Remove now")}
               </button>
             </div>
           </div>
