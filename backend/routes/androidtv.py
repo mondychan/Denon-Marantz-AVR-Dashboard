@@ -255,11 +255,13 @@ async def remote_diagnostics(target: str):
         if adb.enabled and adb.host == host:
             adb_state = await adb._get_state() or "offline"
         if adb_state=="device":
+            # Optional metrics can be restricted by Android. Don't report a
+            # permission error from a read-only probe as a connection failure.
             package, mem, up, temp, stats, wifi = await asyncio.gather(*(
-                adb._safe_status_part(adb._shell(*args), "") for args in (
+                adb._safe_status_part(adb._shell(*args, "2>/dev/null", "||", "true"), "") for args in (
                     ("dumpsys", "package", REMOTE_PACKAGE), ("cat", "/proc/meminfo"),
                     ("cat", "/proc/uptime"), ("cat", "/sys/class/thermal/thermal_zone0/temp"),
-                    ("cat","/proc/loadavg"), ("cmd","wifi","status"))))
+                    ("cat","/proc/loadavg"), ("dumpsys", "wifi", "|", "grep", "-m1", "mWifiInfo"))))
             if re.match(r"^\d+\.\d+ ",stats):
                 load = stats.split()[:3]
             for label, pattern in (("RSSI",r"RSSI: (-?\d+)"), ("Mbps",r"Link speed: (\d+)"), ("MHz",r"Frequency: (\d+)")):

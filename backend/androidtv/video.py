@@ -99,7 +99,8 @@ class Preview:
             first=True
             async with asyncio.timeout(125):
                 while self.listeners and serial==adb.serial:
-                    data=await asyncio.wait_for(proc.stdout.read(65536),12)
+                    # Static Android surfaces may produce nothing until the next key.
+                    data = await asyncio.wait_for(proc.stdout.read(65536), 12) if first else await proc.stdout.read(65536)
                     if not data or serial!=adb.serial:
                         break
                     if first:

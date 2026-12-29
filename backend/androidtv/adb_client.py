@@ -493,8 +493,15 @@ class AndroidTvAdbClient:
             if not serial or self.serial != serial:
                 return False
             try:
-                value = (await self._adb("-s", serial, "shell", "settings", "get",
-                                         "secure", "android_id", timeout=4)).strip()
+                # Prefer the binder service. Older boxes need the settings executable.
+                try:
+                    value = (await self._adb("-s", serial, "shell", "cmd", "settings", "get",
+                                             "secure", "android_id", timeout=4)).strip()
+                except AdbError:
+                    value = ""
+                if not re.fullmatch("[0-9a-fA-F]{8,32}", value):
+                    value = (await self._adb("-s", serial, "shell", "settings", "get",
+                                             "secure", "android_id", timeout=4)).strip()
                 if not re.fullmatch("[0-9a-fA-F]{8,32}", value) or self.serial != serial:
                     return False
                 if self.identity_file.exists():
