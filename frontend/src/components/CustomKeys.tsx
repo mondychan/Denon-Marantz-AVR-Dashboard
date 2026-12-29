@@ -3,7 +3,7 @@ import {useState} from 'react'
 
 import type {components} from '../api.generated'
 export type Key=components['schemas']['AndroidTvKeyRequest']['key']
-const choices='SEARCH GUIDE INFO SETTINGS APP_SWITCH CAPTIONS MEDIA_FAST_FORWARD MEDIA_REWIND MEDIA_STOP MEDIA_PLAY MEDIA_PAUSE DEL ENTER CHANNEL_UP CHANNEL_DOWN MENU HOME BACK 0 1 2 3 4 5 6 7 8 9'.split(' ')
+export const choices='SEARCH GUIDE INFO SETTINGS APP_SWITCH CAPTIONS MEDIA_FAST_FORWARD MEDIA_REWIND MEDIA_STOP MEDIA_PLAY MEDIA_PAUSE DEL ENTER CHANNEL_UP CHANNEL_DOWN MENU HOME BACK 0 1 2 3 4 5 6 7 8 9'.split(' ')
 export function parseKeys(raw:string|null):Key[]{
   try {
     const keys:unknown=JSON.parse(raw||'[]')

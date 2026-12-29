@@ -1,3 +1,4 @@
+import {ButtonLayout} from './ButtonLayout'
 import {t} from '../locale'
 import { useState } from 'react'
 import type {ReceiverState,PostFn} from '../types'
@@ -95,7 +96,7 @@ export default function ReceiverTools({state,post}:{state:ReceiverState;post:Pos
     </details>
     <details><summary>{t('Receiver options')}</summary>
       <p>{t("Quick Select can recall the receiver’s stored volume and source.")}</p>
-      <div className="flex flex-wrap gap-2">{[1,2,3,4].map(n=><button key={n} disabled={!state.power} onClick={()=>confirm('Recall Quick Select '+n+' on '+state.receiver_ip+' including volume?')&&command('MSQUICK'+n)}>{info?.names?.[n-1]||'QS '+n}</button>)}</div>
+      <ButtonLayout storage={'buttons:quick:'+state.receiver_ip} title="Quick Select buttons" keys={['qs1','qs2','qs3','qs4']} labels={[1,2,3,4].map(n=>info?.names?.[n-1]||'QS '+n)} original="flex flex-wrap gap-2">{[1,2,3,4].map(n=><button key={n} disabled={!state.power} onClick={()=>confirm('Recall Quick Select '+n+' on '+state.receiver_ip+' including volume?')&&command('MSQUICK'+n)}>{info?.names?.[n-1]||'QS '+n}</button>)}</ButtonLayout>
       {state.ref_level_offset!=null&&<label>{t("Reference offset")} <select value={state.ref_level_offset} onChange={e=>command('PSREFLEV '+e.target.value.padStart(2,'0'))}>{[0,5,10,15].map(n=><option key={n} value={n}>{n} dB</option>)}</select></label>}
       {Object.entries(extended).filter(([key])=>!key.startsWith('Zone 3')).map(([key,value])=><div key={key}>
         <strong>{key} · {value}</strong>

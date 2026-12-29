@@ -1,3 +1,4 @@
+import {ButtonLayout} from './ButtonLayout'
 import {t} from '../locale'
 import {useVolumeTarget} from '../hooks/useVolumeTarget'
 import PowerControl from './PowerControl'
@@ -26,12 +27,14 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
       </div>
 
       <div className="card lg:col-span-2">
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex flex-wrap gap-2 items-center justify-between mb-3">
           <div>
             <h2 className="text-xs font-medium text-denon-muted uppercase tracking-wider mb-1">{t("Volume")}</h2>
             <p className="text-2xl sm:text-3xl lg:text-4xl font-bold tabular-nums">{localVol ?? '—'}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="min-w-0 w-full sm:w-auto">
+          <ButtonLayout key={'buttons:zone2:'+state.receiver_ip} storage={'buttons:zone2:'+state.receiver_ip} title="Volume buttons" original="flex items-center gap-2"
+            keys={['down','mute','up']} labels={['Volume down','Mute','Volume up']}>
             <button onClick={() => sendCommand('Z2DOWN')} className="btn-ghost w-11 h-11 flex items-center justify-center text-xl font-bold">−</button>
             <button
               onClick={() => sendCommand(muted ? 'Z2MUOFF' : 'Z2MUON')}
@@ -51,7 +54,8 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
               </svg>
             </button>
             <button onClick={() => sendCommand('Z2UP')} className="btn-ghost w-11 h-11 flex items-center justify-center text-xl font-bold">+</button>
-          </div>
+          </ButtonLayout>
+        </div>
         </div>
         {notice&&<p role="status" className="text-xs text-denon-muted">{notice}</p>}
       <input

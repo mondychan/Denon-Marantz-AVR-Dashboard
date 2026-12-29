@@ -1,3 +1,5 @@
+import {ButtonLayout} from './ButtonLayout'
+import {createPortal} from 'react-dom'
 import {t} from '../locale'
 import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useRef, useState } from 'react'
@@ -72,6 +74,8 @@ export interface AndroidTvLiveViewProps {
   defaultLive?: boolean
   fallback?:number
   className?: string
+  host:string
+  buttonLabel?: string
 }
 
 export default function AndroidTvLiveView({
@@ -83,7 +87,7 @@ export default function AndroidTvLiveView({
   defaultQuality = 'medium',
   defaultInterval = 'balanced',
   defaultLive = false,
-  className = '',
+  host, buttonLabel, className = '',
 }: AndroidTvLiveViewProps) {
   const [screenshotUrl, setScreenshotUrl] = useState<string | null>(null)
   const [live, setLive] = useState(defaultLive)
@@ -308,11 +312,11 @@ export default function AndroidTvLiveView({
             <path d="M8 21h8" />
             <path d="M12 17v4" />
           </svg>
-          {t("Live view")}
+          {buttonLabel||t("Live view")}
           {!adbConnected && <span className="text-denon-red">{t("ADB off")}</span>}
         </button>
         {fullscreen && (
-          <LiveViewModal
+          <LiveViewModal host={host}
             screenshotUrl={screenshotUrl}
             controls={controls}
             remoteConnected={remoteConnected}
@@ -397,7 +401,7 @@ export default function AndroidTvLiveView({
       </div>
 
       {fullscreen && (
-        <LiveViewModal
+        <LiveViewModal host={host}
           screenshotUrl={screenshotUrl}
           controls={controls}
           remoteConnected={remoteConnected}
@@ -411,6 +415,7 @@ export default function AndroidTvLiveView({
 }
 
 interface LiveViewModalProps {
+  host:string
   screenshotUrl: string | null
   controls: React.ReactNode
   remoteConnected: boolean
@@ -419,9 +424,9 @@ interface LiveViewModalProps {
   onRemoteKey: (keyId: string) => void
 }
 
-function LiveViewModal({ screenshotUrl, controls, remoteConnected, adbConnected, onClose, onRemoteKey }: LiveViewModalProps) {
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/95 p-3 sm:p-5">
+function LiveViewModal({ host, screenshotUrl, controls, remoteConnected, adbConnected, onClose, onRemoteKey }: LiveViewModalProps) {
+  return createPortal(
+    <div className="fixed inset-0 z-[100] overflow-y-auto flex flex-col bg-black/95 p-3 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold text-denon-text">{t("Android TV Live View")}</h3>
@@ -437,13 +442,16 @@ function LiveViewModal({ screenshotUrl, controls, remoteConnected, adbConnected,
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-denon-border/70 bg-black">
+      <div className="live-overlay relative min-h-0 flex-1 overflow-hidden rounded-2xl border border-denon-border/70 bg-black">
         {screenshotUrl ? (
           <img src={screenshotUrl} alt="Android TV fullscreen live view" className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full items-center justify-center text-sm text-denon-muted">{t("No screenshot")}</div>
         )}
 
+        <ButtonLayout key={host} storage={'buttons:overlay:'+host} keys={Object.keys(OVERLAY_KEYS)}
+          labels={Object.values(OVERLAY_KEYS).map(k=>k[1])}
+          render={(id,name,label)=><OverlayButton label={name||label} disabled={!remoteConnected} onClick={()=>onRemoteKey(id)}/>}>
         <button aria-label={t("Up")} disabled={!remoteConnected} onClick={() => onRemoteKey('up')} className="absolute left-1/4 right-1/4 top-0 h-1/4 rounded-b-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
         <button aria-label={t("Down")} disabled={!remoteConnected} onClick={() => onRemoteKey('down')} className="absolute bottom-0 left-1/4 right-1/4 h-1/4 rounded-t-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
         <button aria-label={t("Left")} disabled={!remoteConnected} onClick={() => onRemoteKey('left')} className="absolute bottom-1/4 left-0 top-1/4 w-1/4 rounded-r-3xl text-white/0 hover:bg-white/10 focus:bg-white/10 disabled:pointer-events-none" />
@@ -458,8 +466,9 @@ function LiveViewModal({ screenshotUrl, controls, remoteConnected, adbConnected,
           <OverlayButton label="Menu" disabled={!remoteConnected} onClick={() => onRemoteKey('menu')} />
           <OverlayButton label={t("Play/Pause")} disabled={!remoteConnected} onClick={() => onRemoteKey('playPause')} />
         </div>
+        </ButtonLayout>
       </div>
-    </div>
+    </div>, document.body
   )
 }
 

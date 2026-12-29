@@ -14,8 +14,9 @@ RUN npm run build
 FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS keys-build
 WORKDIR /build
 ADD --checksum=sha256:1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac https://dl.google.com/dl/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar r8.jar
-COPY android-helper/DashboardKeys.java .
-RUN javac --release 8 DashboardKeys.java && java -cp r8.jar com.android.tools.r8.D8 --min-api 23 --output keys.jar DashboardKeys.class
+ADD --checksum=sha256:84072541cbb711eff89f7277100ff854929a446dba7ceb1b195c340e0b4fd3cb https://repo.maven.apache.org/maven2/com/google/android/android/4.1.1.4/android-4.1.1.4.jar android.jar
+COPY android-helper/*.java ./
+RUN javac --release 8 -cp android.jar *.java && java -cp r8.jar com.android.tools.r8.D8 --min-api 23 --output keys.jar *.class
 
 FROM python:3.13-slim AS production
 WORKDIR /app

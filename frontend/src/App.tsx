@@ -1,3 +1,4 @@
+import {ButtonLayout} from './components/ButtonLayout'
 import {t} from './locale'
 import { useState, useEffect, memo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -15,6 +16,7 @@ import StatusBar from './components/StatusBar'
 import PowerControl from './components/PowerControl'
 import VolumeControl from './components/VolumeControl'
 import MediaControls from './components/MediaControls'
+import {SignalPanel} from './components/Signal'
 import SourceSelector from './components/SourceSelector'
 import SurroundMode from './components/SurroundMode'
 import ChannelLevels from './components/ChannelLevels'
@@ -233,10 +235,13 @@ export default function App() {
 
                 {activeSection!=='controls'&&state.power&&<div className="sticky top-1 z-30 mb-3 bg-denon-card rounded-2xl shadow-lg">
                   <div className="flex items-center justify-between p-2 gap-2">
-                    <button className="btn-ghost" onClick={()=>sendCommand(state.muted?'MUOFF':'MUON')}>{state.muted?t("Unmute"):t("Mute")}</button>
-                    <button className="btn-ghost" aria-label={t("Volume down")} onClick={()=>sendCommand('MVDOWN')}>−</button>
                     <strong>{state.volume==null?'—':(state.volume-80).toFixed(1)+' dB'}</strong>
+                    <ButtonLayout readonly key={state.receiver_ip} storage={'buttons:main:'+state.receiver_ip}
+                      original="flex gap-2" keys={['down','mute','up']} labels={['Volume down','Mute','Volume up']}>
+                    <button className="btn-ghost" aria-label={t("Volume down")} onClick={()=>sendCommand('MVDOWN')}>−</button>
+                    <button className="btn-ghost" onClick={()=>sendCommand(state.muted?'MUOFF':'MUON')}>{state.muted?t("Unmute"):t("Mute")}</button>
                     <button className="btn-ghost" aria-label={t("Volume up")} onClick={()=>sendCommand('MVUP')}>+</button>
+                    </ButtonLayout>
                   </div>
                 </div>}
                 <AnimatePresence mode="wait">
@@ -273,7 +278,7 @@ export default function App() {
                     {activeSection === 'speakers' && (
                       <>
                         <div className="lg:col-span-2">
-                          <MemoChannelLevels
+                          <MemoChannelLevels host={state.receiver_ip} power={state.power} source={state.source}
                             channels={state.channel_volumes ?? {}}
                             channelNames={channelNames}
                             sendCommand={sendCommand}
@@ -290,6 +295,7 @@ export default function App() {
 
                     {activeSection === 'audio' && (
                       <>
+                        <SignalPanel host={state.receiver_ip} power={state.power} source={state.source}/>
                         <ToneControls state={state} post={post} />
                         <Suspense><ReceiverTools key={state.receiver_ip} state={state} post={post}/></Suspense>
                         <MemoAudioSettings state={state} post={post} />

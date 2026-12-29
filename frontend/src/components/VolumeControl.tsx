@@ -1,3 +1,4 @@
+import {ButtonLayout} from './ButtonLayout'
 import {t} from '../locale'
 import {useVolumeTarget} from '../hooks/useVolumeTarget'
 import type { ReceiverState, SendCommandFn, PostFn } from '../types'
@@ -16,7 +17,7 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
   const dB = displayVol != null ? (displayVol - 80).toFixed(1) : '—'
   return (
     <div className="card border-l-4 border-l-denon-gold">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap gap-2 items-center justify-between mb-4">
         <div>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-bold tabular-nums text-denon-text">
@@ -25,8 +26,10 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
             <span className="text-lg text-denon-muted">{dB} dB</span>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
+        <div className="min-w-0 w-full sm:w-auto">
+          <ButtonLayout key={'buttons:main:'+state.receiver_ip} storage={'buttons:main:'+state.receiver_ip} title="Volume buttons" original="flex items-center gap-1.5"
+            keys={['down','mute','up']} labels={['Volume down','Mute','Volume up']}>
+            <button
             onClick={() => sendCommand('MVDOWN')}
             className="btn-ghost w-11 h-11 flex items-center justify-center text-xl font-bold rounded-xl"
           >−</button>
@@ -51,6 +54,7 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
             onClick={() => sendCommand('MVUP')}
             className="btn-ghost w-11 h-11 flex items-center justify-center text-xl font-bold rounded-xl"
           >+</button>
+          </ButtonLayout>
         </div>
       </div>
       {notice&&<p role="status" className="text-xs text-denon-muted">{notice}</p>}

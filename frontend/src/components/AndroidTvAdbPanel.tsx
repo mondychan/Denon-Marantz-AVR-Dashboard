@@ -1,3 +1,4 @@
+import {AppIcon,useIcons} from './AppIcon'
 import {t} from '../locale'
 import {useTvFetch} from './TvProfiles'
 import React, { useEffect, useMemo, useState } from 'react'
@@ -78,6 +79,7 @@ export default function AndroidTvAdbPanel({
   const [uninstallCountdown, setUninstallCountdown] = useState(10)
 
   const connected = Boolean(status?.connected && (!tv?.host || status.host === tv.host))
+  const icons=useIcons(connected?status?.host||undefined:undefined,apps)
   const current = status?.current_app || { package: null, activity: null, name: null }
   const diagnostics = status?.diagnostics || {}
   const storage = diagnostics.storage
@@ -412,7 +414,7 @@ export default function AndroidTvAdbPanel({
       {showScreen && (
       <div className="space-y-4">
         {connected && status?.host && <VideoPreview host={status.host} fallback={()=>snapshot(n=>n+1)}/>}
-        <AndroidTvLiveView fallback={fallback}
+        <AndroidTvLiveView host={status?.host||host} fallback={fallback}
           adbConnected={connected}
           remoteConnected={Boolean(tv?.connected)}
           onRemoteKey={onRemoteKey}
@@ -494,7 +496,7 @@ export default function AndroidTvAdbPanel({
             {t("Refresh")}
           </TinyButton>
         </div>
-        {connected&&Array.isArray(recent)&&<div className="flex flex-wrap gap-2">{recent.map(item=><TinyButton key={item.package} className="bg-denon-surface" onClick={()=>launchApp(item)}>{item.name}</TinyButton>)}</div>}
+        {connected&&Array.isArray(recent)&&<div className="flex flex-wrap gap-2">{recent.map(item=><TinyButton key={item.package} className="bg-denon-surface" onClick={()=>launchApp(item)}><AppIcon src={icons[item.package]} name={item.name}/>{item.name}</TinyButton>)}</div>}
         <input
           type="text"
           value={query}
@@ -505,6 +507,7 @@ export default function AndroidTvAdbPanel({
         <div className="max-h-80 overflow-y-auto space-y-2 pr-1">
           {connected && filteredApps.map(app => (
             <div key={app.package} className="flex items-center justify-between gap-2 rounded-xl border border-denon-border/50 bg-denon-card/60 p-2">
+              <AppIcon src={icons[app.package]} name={app.name}/>
               <button disabled={app.disabled} type="button" onClick={() => launchApp(app)} className="min-w-0 flex-1 text-left">
                 <p className="text-sm font-medium text-denon-text truncate">{app.name}</p>
                 <p className="text-[11px] text-denon-muted font-mono truncate">{app.package}</p>

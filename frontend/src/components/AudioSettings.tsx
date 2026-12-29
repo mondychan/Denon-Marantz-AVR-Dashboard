@@ -1,3 +1,4 @@
+import {ButtonLayout} from './ButtonLayout'
 import {t} from '../locale'
 import type { ReceiverState, PostFn } from '../types'
 
@@ -26,7 +27,7 @@ export default function AudioSettings({ state, post }: Props) {
       {/* MultEQ */}
       <div>
         <span className="text-xs text-denon-muted block mb-2">MultEQ</span>
-        <div className="flex flex-wrap gap-1.5">
+        <ButtonLayout key={state.receiver_ip} storage={'buttons:multeq:'+state.receiver_ip} keys={multeqModes.map(m=>m.replace(".","_"))} labels={multeqModes.map(m=>multeqLabels[m])} original="flex flex-wrap gap-1.5">
           {multeqModes.map(m => (
             <button
               key={m}
@@ -40,12 +41,13 @@ export default function AudioSettings({ state, post }: Props) {
               {t(multeqLabels[m])}
             </button>
           ))}
-        </div>
+        </ButtonLayout>
       </div>
 
       {/* Dynamic EQ */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between">
         <span className="text-xs text-denon-muted">Dynamic EQ</span>
+        <ButtonLayout key={state.receiver_ip} storage={'buttons:eq:'+state.receiver_ip} keys={['eq']} labels={['Dynamic EQ']}>
         <button
           onClick={() => post('/dynamic-eq', { enabled: !dynamicEq })}
           className={`text-xs px-3 py-1.5 rounded-lg transition-all ${
@@ -56,12 +58,13 @@ export default function AudioSettings({ state, post }: Props) {
         >
           {dynamicEq ? t("On") : t("Off")}
         </button>
+        </ButtonLayout>
       </div>
 
       {/* Dynamic Volume */}
       <div>
         <span className="text-xs text-denon-muted block mb-2">Dynamic Volume</span>
-        <div className="flex gap-1.5">
+        <ButtonLayout key={state.receiver_ip} storage={'buttons:dynVol:'+state.receiver_ip} keys={[...dynVolModes]} labels={dynVolModes.map(m=>dynVolLabels[m])} original="flex gap-1.5">
           {dynVolModes.map(m => (
             <button
               key={m}
@@ -75,13 +78,13 @@ export default function AudioSettings({ state, post }: Props) {
               {t(dynVolLabels[m])}
             </button>
           ))}
-        </div>
+        </ButtonLayout>
       </div>
 
       {/* Eco Mode */}
       <div>
         <span className="text-xs text-denon-muted block mb-2">{t("Eco Mode")}</span>
-        <div className="flex gap-1.5">
+        <ButtonLayout key={state.receiver_ip} storage={'buttons:eco:'+state.receiver_ip} keys={[...ecoModes]} labels={['On','Auto','Off']} original="flex gap-1.5">
           {ecoModes.map(m => (
             <button
               key={m}
@@ -95,11 +98,11 @@ export default function AudioSettings({ state, post }: Props) {
               {m === 'ON' ? t("On") : m === 'AUTO' ? 'Auto' : t("Off")}
             </button>
           ))}
-        </div>
+        </ButtonLayout>
       </div>
 
       {/* Sleep Timer */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between">
         <span className="text-xs text-denon-muted">{t("Sleep Timer")}</span>
         <div className="flex items-center gap-2">
           <span className="text-xs tabular-nums text-denon-text">

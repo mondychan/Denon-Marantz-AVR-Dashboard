@@ -1,4 +1,11 @@
 const cs:Record<string,string>={
+  'Double width':'Dvojitá šířka','Input channels':'Kanály vstupní stopy','Front channels':'Přední','Surround channels':'Prostorové','Edit buttons':'Upravit tlačítka','Show':'Zobrazit','Columns':'Sloupce','Volume buttons':'Tlačítka hlasitosti',
+  'Playback buttons':'Tlačítka přehrávání','Sleep buttons':'Tlačítka časovače','Quick Select buttons':'Tlačítka Quick Select',
+  'Live signal':'Aktuální signál','Input':'Vstup','Output':'Výstup','Reported outputs':'Hlášené výstupy',
+  'Receiver has not reported active speakers':'Receiver neposkytl seznam aktivních reproduktorů',
+  'Monitor capabilities':'Možnosti monitoru','Refreshes while visible':'Obnovuje se při zobrazení',
+  'No active HDMI data reported':'Receiver nehlásí aktivní HDMI signál',
+  'PixelDepth':'Bitová hloubka','ColorSpace':'Barevný prostor','Colorimetry':'Kolorimetrie','FRLRate':'Rychlost FRL',
   "Unable to sign in": "Přihlášení se nezdařilo",
   "ADB Disabled": "ADB vypnuto",
   "ADB Connected": "ADB připojeno",

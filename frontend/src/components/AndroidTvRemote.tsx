@@ -1,7 +1,8 @@
 import {t} from '../locale'
 import {useTvFetch} from './TvProfiles'
 import FavoriteApps from "./FavoriteApps"
-import CustomKeys from "./CustomKeys"
+import {ButtonLayout} from './ButtonLayout'
+import CustomKeys,{choices} from "./CustomKeys"
 import {useTvRequests} from '../hooks/useTvRequests'
 import IconButton from './RemoteButton'
 import { useEffect, useRef, useState } from 'react'
@@ -33,6 +34,13 @@ const KEYS: Record<string, string> = {
   prev: 'MEDIA_PREVIOUS',
 }
 
+const fixed:Record<string,string>={
+  power:'Power',live:'Live View',up:'Up',left:'Left',ok:'OK',right:'Right',down:'Down',back:'Back',home:'Home',menu:'Menu',
+  volUp:'Volume up',volDown:'Volume down',mute:'Mute',chUp:'Channel up',chDown:'Channel down',
+  prev:'Previous',playPause:'Play/Pause',stop:'Stop',next:'Next',sleep:'Sleep'
+}
+const slots=[...Object.keys(fixed),...choices.filter(k=>!Object.values(KEYS).includes(k))]
+const short:Record<string,string>={ok:'OK',volUp:'VOL +',volDown:'VOL −',chUp:'CH +',chDown:'CH −'}
 interface RemoteIconProps {
   type: string
   className?: string
@@ -247,7 +255,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
       const tag = target?.tagName?.toLowerCase()
-      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || tag === 'button' && ['Enter',' '].includes(event.key)) return
+      if (target?.closest('.button-editor') || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || tag === 'button' && ['Enter',' '].includes(event.key)) return
       if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return
 
       const shortcuts: Record<string, [string, string]> = {
@@ -486,12 +494,23 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 <strong className="truncate">{host} · {active}</strong>
                 <button className="btn-ghost" onClick={()=>focusRemote(false)}>{t('Close')}</button>
               </header>}
+              <ButtonLayout key={host} storage={'buttons:tv:'+host} keys={adb.enabled===false?slots.filter(id=>id!=='live'):slots} defaults={Object.keys(fixed)}
+                labels={slots.filter(id=>id!=='live'||adb.enabled!==false).map(id=>fixed[id]||id.replace(/_/g,' '))}
+                render={(id,name,label)=>id==='live'?<AndroidTvLiveView host={host} buttonLabel={name} adbConnected={matched} remoteConnected={connected}
+                  onRemoteKey={sendKey} variant="dialogButton" defaultQuality="low" defaultInterval="balanced" className="flex-col break-words !px-1"/>:<IconButton label={name||label} disabled={!connected}
+                  repeat={['up','down','left','right','volUp','volDown','chUp','chDown','prev','next'].includes(id)}
+                  onClick={meta=>id==='power'?startPowerConfirm():sendKey(KEYS[id]||id,fixed[id]||id,meta)}
+                  feedbackState={fb(fixed[id]||id)}
+                  className={'min-h-12 rounded-xl text-xs font-semibold flex-col p-1 break-words '+(id==='power'?'bg-denon-red/80':id==='ok'?'bg-denon-gold text-denon-dark':'')}>
+                  {fixed[id]&&<RemoteIcon type={id}/>}
+                  {(name||short[id]||!fixed[id]||id==='sleep')&&<span className="max-w-full">{name||short[id]||label}</span>}
+                </IconButton>}>
               <div className="tv-power-row flex items-center justify-between gap-3">
                 <IconButton label={t("Power")} disabled={!connected} onClick={startPowerConfirm} feedbackState={fb('Power')} className="remote-row-btn w-16 rounded-xl bg-denon-red/80 border-denon-red/50 sm:w-24 sm:rounded-2xl">
                   <RemoteIcon type="power" className="w-5 h-5 sm:w-6 sm:h-6" />
                 </IconButton>
                 {adb.enabled !== false && (
-                  <AndroidTvLiveView
+                  <AndroidTvLiveView host={host}
                     adbConnected={matched}
                     remoteConnected={connected}
                     onRemoteKey={sendKey}
@@ -553,6 +572,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 <IconButton label={t("Next")} disabled={!connected} repeat feedbackState={fb('Next')} onClick={(meta) => sendKey(KEYS.next, 'Next', meta)} className="remote-media-btn rounded-full"><RemoteIcon type="next" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
               </div>
 
+              </ButtonLayout>
               <div className="tv-keyboard flex gap-2">
                 <input
                   type="text"
@@ -588,7 +608,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
 
       <AnimatePresence>
         {powerConfirm && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-4">
+          <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/70 px-4">
             <motion.div
               variants={fadeInUp}
               initial="initial"

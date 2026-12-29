@@ -1,6 +1,7 @@
+import {validLayout} from './components/ButtonLayout'
 import {parseKeys} from './components/CustomKeys'
 
-export const allowed=/^(language|tvKeys:[\da-f.:]+|startTab|haptics|repeatSpeed|audio:[\da-f.:]+|controlMode:[\da-f.:]+|inputs:[\da-f.:]+:(main|zone2)|radioStars:[\da-f.:]+|recentApps:[\da-f.:]+)$/
+export const allowed=/^(buttons:(tv|main|zone2|zone3|media_main|media_zone2|power_main|power_zone2|power_zone3|multeq|dynVol|eq|eco|cycle|overlay|quick|timer):[\da-f.:]+|language|tvKeys:[\da-f.:]+|startTab|haptics|repeatSpeed|audio:[\da-f.:]+|controlMode:[\da-f.:]+|inputs:[\da-f.:]+:(main|zone2)|radioStars:[\da-f.:]+|recentApps:[\da-f.:]+)$/
 const options:Record<string,string[]>={
   language:['cs','en'],startTab:['main','zone2','androidtv'],haptics:['on','off'],
   repeatSpeed:['1.5','1','0.75'],controlMode:['auto','remote','adb']
@@ -12,6 +13,7 @@ function valid(key:string,raw:string){
   const kind=key.split(':')[0]
   if(options[kind])return options[kind].includes(raw)
   const data:unknown=JSON.parse(raw)
+  if(kind==='buttons')return validLayout(data)
   if(kind==='tvKeys')return Array.isArray(data)&&parseKeys(raw).length===data.length
   if(kind==='recentApps')return Array.isArray(data)&&data.length<=6&&data.every(app=>
     record(app)&&typeof app.name==='string'&&typeof app.package==='string'&&

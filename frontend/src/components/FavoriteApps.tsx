@@ -1,3 +1,4 @@
+import {AppIcon,useIcons} from './AppIcon'
 import {useEffect, useState} from 'react'
 import {useTvFetch} from './TvProfiles'
 import {useTvRequests} from '../hooks/useTvRequests'
@@ -19,6 +20,7 @@ export default function FavoriteApps({host}: {host: string}) {
     return () => controller.abort()
   }, [tvFetch, host])
 
+  const icons=useIcons(host,apps)
   if (!apps.length) return null
   return <section aria-label={t('Favorite apps')}>
     <div className="flex gap-2 overflow-x-auto">
@@ -26,7 +28,7 @@ export default function FavoriteApps({host}: {host: string}) {
         className="btn-ghost flex shrink-0 items-center gap-2 min-h-12"
         aria-label={t('Launch')+' '+app.name} title={app.package}
         onClick={() => request('/adb/apps/launch', {target:host, package:app.package})}>
-        <span aria-hidden className="rounded-lg bg-denon-surface text-denon-gold p-2 font-bold">{app.name.slice(0,2).toUpperCase()}</span>
+        <AppIcon src={icons[app.package]} name={app.name}/>
         <span className="truncate max-w-36">{app.name}</span>
       </button>)}
     </div>

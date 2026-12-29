@@ -12,6 +12,7 @@ import shlex
 import telemetry
 from androidtv.video import Preview
 from androidtv.key_channel import KeyChannel
+from androidtv.icons import IconCache
 from pathlib import Path
 from typing import Any
 
@@ -71,6 +72,7 @@ class AndroidTvAdbClient:
         self.operations = 0
         self.preview = Preview()
         self.keys = KeyChannel()
+        self.icons = IconCache()
         self.fast_file = self.storage_dir / "fast-keys"
         self.fast_keys = self.fast_file.exists()
         self._captures = {}
@@ -281,6 +283,8 @@ class AndroidTvAdbClient:
 
     async def list_apps(self, refresh=False) -> list[dict[str, Any]]:
         self._require_connected()
+        if refresh:
+            self.icons.items.clear()
         if self._apps_cache and not refresh:
             expiry, cached = self._apps_cache
             if time.monotonic() < expiry:

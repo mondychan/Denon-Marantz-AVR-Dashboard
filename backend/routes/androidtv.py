@@ -374,6 +374,24 @@ async def androidtv_adb_apps(refresh: bool = False):
     return {"apps": await _adb_call(app_state.android_adb.list_apps(refresh=refresh))}
 
 
+class IconRequest(BaseModel):
+    target: str = Field(min_length=1, max_length=80)
+    packages: list[str] = Field(min_length=1, max_length=32)
+
+
+@router.post("/adb/apps/icons")
+async def app_icons(req: IconRequest):
+    adb = app_state.android_adb
+    cached = adb._apps_cache
+    known = adb._load_favorites() | ({app["package"] for app in cached[1]} if cached else set())
+    if not set(req.packages).issubset(known):
+        raise HTTPException(400, "Refresh TV applications")
+    try:
+        return {"icons": await _adb_call(adb.icons.get(adb, req.target, req.packages))}
+    except ValueError:
+        raise HTTPException(400, "Invalid app selection")
+
+
 @router.get("/adb/apps/favorites")
 async def androidtv_adb_favorites():
     adb = app_state.android_adb

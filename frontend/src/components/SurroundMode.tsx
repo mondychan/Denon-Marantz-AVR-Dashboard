@@ -1,3 +1,4 @@
+import {ButtonLayout} from './ButtonLayout'
 import {t} from '../locale'
 import { useState, useMemo, useRef, useCallback } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -120,7 +121,7 @@ export default function SurroundMode({ state, sendCommand }: Props) {
     <>
       <div className="card">
         <h2 className="text-sm font-medium text-denon-muted mb-3">{t("Cycle Modes")}</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <ButtonLayout key={state.receiver_ip} storage={'buttons:cycle:'+state.receiver_ip} keys={CATEGORIES.map(c=>c.code)} labels={CATEGORIES.map(c=>c.label)} original="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {CATEGORIES.map(cat => (
             <motion.button
               key={cat.command}
@@ -136,7 +137,7 @@ export default function SurroundMode({ state, sendCommand }: Props) {
               {t(cat.label)}
             </motion.button>
           ))}
-        </div>
+        </ButtonLayout>
 
         <AnimatePresence>
           {expandedCat != null && expandedModes.length > 0 && (

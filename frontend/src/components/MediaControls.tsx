@@ -1,3 +1,4 @@
+import {ButtonLayout} from './ButtonLayout'
 import {t} from '../locale'
 import { motion } from 'framer-motion'
 import type { ReceiverState, SendCommandFn, PostFn, Zone } from '../types'
@@ -80,8 +81,10 @@ export default function MediaControls({ state, zone = 'main' }: Props) {
         </div>
       )}
 
-      <div className="flex items-center justify-center gap-3">
-        <motion.button
+      <div className="min-w-0 ">
+          <ButtonLayout key={'buttons:media_'+zone+':'+state.receiver_ip} storage={'buttons:media_'+zone+':'+state.receiver_ip} title="Playback buttons" original="flex items-center justify-center gap-3"
+            keys={['prev','play','next']} labels={['Previous','Play/Pause','Next']}>
+            <motion.button
           onClick={() => doMedia('previous')}
           whileTap={{ scale: 0.9 }}
           className="w-11 h-11 rounded-xl bg-denon-surface/70 text-denon-muted hover:text-denon-text hover:bg-denon-surface transition-all flex items-center justify-center"
@@ -120,7 +123,8 @@ export default function MediaControls({ state, zone = 'main' }: Props) {
             <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
           </svg>
         </motion.button>
-      </div>
+          </ButtonLayout>
+        </div>
     </div>
   )
 }

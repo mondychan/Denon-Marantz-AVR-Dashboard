@@ -1,3 +1,4 @@
+import {ButtonLayout} from './ButtonLayout'
 import {t} from '../locale'
 import type { ReceiverState, SendCommandFn, Zone } from '../types'
 
@@ -15,10 +16,11 @@ export default function PowerControl({ state, sendCommand, zone = 'main' }: Prop
   const offCmd = zone === 'main' ? 'ZMOFF' : 'Z2OFF'
 
   return (
-    <div className="card flex items-center justify-between">
+    <div className="card flex flex-wrap gap-2 items-center justify-between">
       <p className="text-sm font-medium text-denon-muted">
         {power ? t("On") : power === false ? t("Standby") : '—'}
       </p>
+      <ButtonLayout key={zone+state.receiver_ip} storage={'buttons:power_'+zone+':'+state.receiver_ip} title="Power" keys={['power']} labels={['Power']}>
       <button
         aria-label={power?t("Turn off"):t("Turn on")}
         onClick={() => sendCommand(power ? offCmd : onCmd)}
@@ -33,6 +35,7 @@ export default function PowerControl({ state, sendCommand, zone = 'main' }: Prop
           <path d="M18.36 6.64A9 9 0 1 1 5.64 6.64" />
         </svg>
       </button>
+      </ButtonLayout>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 """On-demand Denon web control information. Query only the connected receiver."""
 import asyncio
+import re
 import ipaddress
 import time
 from defusedxml import ElementTree as ET
@@ -46,7 +47,72 @@ def fields(node):
     return result
 
 
+def signal_details(root):
+    audio = fields(root.find("Audio"))
+    video = fields(root.find("Video/HDMISignalInfo"))
+    paths = {}
+    for name in ("Resolution", "HDR", "ColorSpace", "Colorimetry", "PixelDepth", "FRLRate"):
+        parts = re.split(r"->|→", video.get(name, ""), maxsplit=1)
+        if len(parts) == 2 and any(part.strip(" -") for part in parts):
+            paths[name] = [part.strip() if part.strip(" -") else None for part in parts]
+    # Only explicitly named output channels count. Input Format and CV trims
+    # describe different things and must never light up an output.
+    outputs = None
+    for tag in ("ActiveSpeakers", "ActiveOutputChannels"):
+        node = root.find("Audio/" + tag)
+        if node is None or node.get("display") == "1":
+            continue
+        tokens = re.split(r"[, /;]+", (node.text or "").strip().upper())
+        for child in node:
+            if child.get("display") == "1":
+                continue
+            value = (child.text or "").strip().upper()
+            if value in ("ON", "TRUE", "1"):
+                tokens.append(child.tag.upper())
+            elif child.tag.lower() in ("channel", "speaker"):
+                tokens.append(value)
+        names = {("SW" if item == "SW1" else item) for item in tokens}
+        matched = [name for name in DISTANCE if name in names]
+        if matched:
+            outputs = matched
+            break
+    return {"audio": audio, "video": video, "paths": paths, "outputs": outputs,
+            "monitor": fields(root.find("Video/HDMIMonitor1")),
+            "monitor2": fields(root.find("Video/HDMIMonitor2"))}
+
+
+_live = {}
+
+
+@router.get("/signal")
+async def live_signal():
+    address = host()
+    def context():
+        state = app_state.telnet.state if app_state.telnet else {}
+        return (host(), state.get("source"), state.get("power"))
+    expected = context()
+    if expected[2] is not True:
+        return {"host": address, "standby": True}
+    async with _lock:
+        if expected != context():
+            raise HTTPException(409, "Receiver changed")
+        if _live.get("context") == expected and time.monotonic() < _live["until"]:
+            return _live["data"]
+        try:
+            async with httpx.AsyncClient(base_url=f"https://{address}:10443", verify=False, trust_env=False, timeout=5) as client:
+                result = await read(client, "live")
+        except (httpx.HTTPError, ET.ParseError, ValueError):
+            raise HTTPException(503, "Signal information unavailable")
+        if expected != context():
+            raise HTTPException(409, "Receiver changed")
+        result.update(host=address, source=expected[1], at=int(time.time()))
+        _live.update(context=expected, data=result, until=time.monotonic()+2)
+        return result
+
+
 def decode(key, root):
+    if key == "live":
+        return signal_details(root)
     if key == "signal":
         return {name: fields(root.find(path)) for name, path in (
             ("Audio","Audio"), ("HDMI input → output","Video/HDMISignalInfo"),
@@ -80,7 +146,7 @@ def decode(key, root):
 
 
 async def read(client, key):
-    group, number = PAGES[key]
+    group, number = PAGES["signal" if key == "live" else key]
     response = await client.get(f"/ajax/{group}/get_config",params={"type":number})
     response.raise_for_status()
     if len(response.content)>524288:
