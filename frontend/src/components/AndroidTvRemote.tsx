@@ -96,7 +96,7 @@ function IconButton({
   }
 
   const startRepeat = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (!repeat || disabled) return
+    if (!repeat || disabled || document.hidden) return
     e.preventDefault()
     stopRepeat()
     e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -216,6 +216,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
   const [powerConfirm, setPowerConfirm] = useState(false)
   const [powerCountdown, setPowerCountdown] = useState(10)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [compact,focusRemote]=useState(false)
   const [cardExpanded, setCardExpanded] = useState(true)
   const [lastCommand, setLastCommand] = useState<{ label: string; latency: number; ok: boolean } | null>(null)
 
@@ -372,6 +373,15 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
     localStorage.setItem(storageKey,next)
     setModes(prev=>({...prev,[host]:next}))
   }
+  useEffect(()=>{
+    if(!connected||activeAndroidPanel!=='remote')focusRemote(false)
+  },[connected,activeAndroidPanel])
+  useEffect(()=>{
+    if(!compact)return
+    const old=document.body.style.overflow
+    document.body.style.overflow='hidden'
+    return ()=>{document.body.style.overflow=old}
+  },[compact])
   const needsPairing = tv.pairing
   const statusLabel = tv.connected ? `Remote ${tv.host || ''}` : tv.pairing ? 'Remote pairing' : tv.host ? 'Remote reconnecting...' : 'Remote disconnected'
   const statusClass = tv.connected ? 'badge-green' : tv.pairing || tv.host ? 'badge-muted' : 'badge-red'
@@ -416,6 +426,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
 
   return (
     <div className="space-y-2 sm:space-y-4 fade-in">
+      {connected&&!desktop&&activeAndroidPanel==='remote'&&<button className="btn-ghost w-full min-h-12" onClick={()=>focusRemote(true)}>{t('Compact remote')}</button>}
       {host&&<CustomKeys key={'keys'+host} host={host} disabled={!connected} send={sendKey}/>}
       <TvTools key={host} host={host} mode={mode} setMode={setMode} active={active} connect={connect} send={sendKey} adb={matched}/>
       {/* Collapsible Status Bar */}
@@ -542,7 +553,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
 
           {!tv.connected && (
             <div className="mt-5 space-y-4">
-              <div className="flex gap-2">
+              <div className="tv-keyboard flex gap-2">
                 <input
                   type="text"
                   value={manualIp}
@@ -617,8 +628,12 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
       <div className="lg:grid lg:grid-cols-[minmax(360px,420px)_1fr] lg:items-start lg:gap-4">
         <div className={`${activeAndroidPanel === 'remote' ? '' : 'hidden'} lg:block`}>
           {connected && (
-            <div className="card relative remote-card-layout">
-              <div className="flex items-center justify-between gap-3">
+            <div className={'card relative remote-card-layout'+(compact?' compact-tv':'')}>
+              {compact&&<header className="flex items-center justify-between gap-2">
+                <strong className="truncate">{host} · {active}</strong>
+                <button className="btn-ghost" onClick={()=>focusRemote(false)}>{t('Close')}</button>
+              </header>}
+              <div className="tv-power-row flex items-center justify-between gap-3">
                 <IconButton label="Power" disabled={!connected} onClick={startPowerConfirm} feedbackState={fb('Power')} className="remote-row-btn w-16 rounded-xl bg-denon-red/80 border-denon-red/50 sm:w-24 sm:rounded-2xl">
                   <RemoteIcon type="power" className="w-5 h-5 sm:w-6 sm:h-6" />
                 </IconButton>
@@ -685,7 +700,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
                 <IconButton label="Next" disabled={!connected} repeat feedbackState={fb('Next')} onClick={(meta) => sendKey(KEYS.next, 'Next', meta)} className="remote-media-btn rounded-full"><RemoteIcon type="next" className="w-5 h-5 sm:w-6 sm:h-6" /></IconButton>
               </div>
 
-              <div className="flex gap-2">
+              <div className="tv-keyboard flex gap-2">
                 <input
                   type="text"
                   value={text}

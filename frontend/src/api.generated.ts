@@ -1477,7 +1477,7 @@ export interface paths {
         };
         /**
          * Video
-         * @description Short opt-in screenrecord preview. No files or transcoding on the host.
+         * @description Shared opt-in H.264 preview with a bounded queue per viewer.
          */
         get: operations["video_api_v1_androidtv_adb_video_get"];
         put?: never;

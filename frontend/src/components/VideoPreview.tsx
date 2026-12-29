@@ -4,12 +4,15 @@ import { useState, useRef, useEffect } from 'react'
 export default function VideoPreview({host,fallback}:{host:string;fallback:()=>void}) {
   const tvFetch=useTvFetch()
   const [height,setHeight]=useState("540")
+  const [continuous,repeat]=useState(false)
+  const [cycle,restart]=useState(0)
   const [playing,setPlaying]=useState(false)
   const [status,setStatus]=useState('')
   const video=useRef<HTMLVideoElement>(null)
   useEffect(()=>{
     if(!playing||!video.current)return
     const node=video.current
+    const start=performance.now()
     const abort=new AbortController()
     let muxer: {destroy:()=>void}|undefined
     const stop=()=>{if(document.hidden)setPlaying(false)}
@@ -31,19 +34,29 @@ export default function VideoPreview({host,fallback}:{host:string;fallback:()=>v
           if(chunk.done)break
           stream.feed({video:chunk.value})
         }
-        if(!abort.signal.aborted){if(node.readyState<2)fallback();setStatus(node.readyState<2?'Loading screenshot':'Preview ended')}
-      }catch{if(!abort.signal.aborted){setStatus('Preview unavailable. Loading screenshot.');fallback()}}
-      finally{if(!abort.signal.aborted)setPlaying(false)}
+        if(abort.signal.aborted)return
+        if(continuous&&performance.now()-start>100000&&node.readyState>=2&&!document.hidden){
+          restart(n=>n+1)
+          return
+        }
+        if(node.readyState<2||performance.now()-start<100000){
+          fallback()
+          setStatus('Video interrupted. Loading screenshot.')
+        }else setStatus('Preview ended')
+        setPlaying(false)
+      }catch{if(!abort.signal.aborted){setPlaying(false);setStatus('Preview unavailable. Loading screenshot.');fallback()}}
+
     }
     void run()
     return ()=>{clearTimeout(timeout);document.removeEventListener('visibilitychange',stop);abort.abort();muxer?.destroy()}
-  },[host,playing,height,tvFetch])
+  },[host,playing,height,tvFetch,continuous,cycle])
   return <section className="toolbox">
     <select aria-label="Video resolution" disabled={playing} value={height} onChange={e=>setHeight(e.target.value)}>
       {['360','540','720'].map(h=><option key={h} value={h}>{h}p</option>)}
     </select>
-    <button onClick={()=>{setStatus('');setPlaying(!playing)}}>{playing?'Stop video':'H.264 preview · 2 min'}</button>
+    <label><input disabled={playing} type="checkbox" checked={continuous} onChange={e=>repeat(e.target.checked)}/> Renew while visible</label>
+    <button onClick={()=>{setStatus('');setPlaying(!playing)}}>{playing?'Stop video':continuous?'Start video':'H.264 preview · 2 min'}</button>
     <p className="text-denon-muted">{status||'Experimental · requires screenrecord on Android TV'}</p>
-    {playing&&<video className="w-full aspect-video rounded-xl" ref={video} autoPlay muted playsInline controls/>}
+    {playing&&<video key={cycle} className="w-full aspect-video rounded-xl" ref={video} autoPlay muted playsInline controls/>}
   </section>
 }

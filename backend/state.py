@@ -19,6 +19,30 @@ from denon.telnet_client import DenonTelnetClient
 _LOGGER = logging.getLogger(__name__)
 
 
+class Outbox(asyncio.Queue):
+    """Single state slot plus ordered acknowledgements for one socket writer."""
+    def __init__(self):
+        super().__init__(maxsize=1)
+        self.replies=asyncio.Queue(32)
+        self.ready=asyncio.Event()
+
+    def put_nowait(self,item):
+        super().put_nowait(item)
+        self.ready.set()
+
+    async def report(self,event):
+        await asyncio.wait_for(self.replies.put(json.dumps(event)),2)
+        self.ready.set()
+
+    async def get(self):
+        while self.empty() and self.replies.empty():
+            self.ready.clear()
+            await self.ready.wait()
+        if not self.replies.empty():
+            return self.replies.get_nowait()
+        return self.get_nowait()
+
+
 class AppState:
     """Encapsulates all mutable application state with proper synchronization."""
 
@@ -235,16 +259,14 @@ class AppState:
                 queue.get_nowait()
             queue.put_nowait(message)
 
-    async def stream(self, ws: WebSocket, queue: asyncio.Queue, send_lock=None) -> None:
-        send_lock = send_lock or asyncio.Lock()
+    async def stream(self, ws: WebSocket, queue: asyncio.Queue) -> None:
         try:
             while True:
                 message = await queue.get()
                 from access import role
                 if hasattr(ws,"cookies") and not role(ws):
                     raise PermissionError()
-                async with send_lock:
-                    await asyncio.wait_for(ws.send_text(message), timeout=5)
+                await asyncio.wait_for(ws.send_text(message), timeout=5)
         except Exception:
             self.ws_clients.pop(ws, None)
             try:
@@ -259,10 +281,34 @@ class AppState:
         return await self.telnet.send(cmd)
 
     async def _poll_media(self) -> None:
-        """Background task: poll HEOS for now-playing every 5s, broadcast on change."""
+        if not self.heos:
+            return
+        watcher=asyncio.create_task(self.heos.watch_events())
+        try:
+            await self._refresh_media(self.heos)
+        finally:
+            watcher.cancel()
+            await asyncio.gather(watcher,return_exceptions=True)
+
+    async def _refresh_media(self, client:HeosClient):
+        delay=1
         while True:
             try:
-                await asyncio.sleep(max(5,settings.active_seconds) if self.ws_clients and self.telnet and self.telnet.state.get("power") is not False else settings.idle_seconds)
+                active=self.ws_clients and self.telnet and self.telnet.state.get("power") is not False
+                period=max(5,settings.active_seconds) if active else settings.idle_seconds
+                if not client.connected:
+                    period=delay
+                    delay=min(30,delay*2 if delay!=8 else 15)
+                else:
+                    delay=1
+                try:
+                    await asyncio.wait_for(client.changed.wait(),period)
+                    await asyncio.sleep(.15)
+                except TimeoutError:
+                    pass
+                client.changed.clear()
+                if client is not self.heos:
+                    return
                 if self.heos and not self.heos.connected:
                     await self.heos.connect()
                     if self.heos.connected:

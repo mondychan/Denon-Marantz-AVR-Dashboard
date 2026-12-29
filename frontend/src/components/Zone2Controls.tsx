@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import {useVolumeTarget} from '../hooks/useVolumeTarget'
 import PowerControl from './PowerControl'
 import MediaControls from './MediaControls'
 import SourceSelector from './SourceSelector'
@@ -17,21 +17,7 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
   const volume = state.z2_volume
   const muted = state.z2_muted
 
-  const [localVol, setLocalVol] = useState(volume ?? 0)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    if (volume != null) setLocalVol(volume)
-  }, [volume])
-
-  useEffect(()=>()=>{if(debounceRef.current)clearTimeout(debounceRef.current)},[])
-  const handleVolChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = parseInt(e.target.value)
-    setLocalVol(v)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(() => post('/zone2/volume', { level: v }), 150)
-  }, [post])
-
+  const {value:localVol,change,flush,notice}=useVolumeTarget(volume,post,'/zone2/volume')
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
       <div className="lg:col-span-2">
@@ -66,10 +52,13 @@ export default function Zone2Controls({ state, sendCommand, post, sources, sourc
             <button onClick={() => sendCommand('Z2UP')} className="btn-ghost w-11 h-11 flex items-center justify-center text-xl font-bold">+</button>
           </div>
         </div>
-        <input
+        {notice&&<p role="status" className="text-xs text-denon-muted">{notice}</p>}
+      <input
           type="range" min={0} max={98} step={1}
           value={localVol ?? 0}
-          onChange={handleVolChange}
+          onChange={change}
+          onPointerUp={flush} onKeyUp={flush}
+          aria-label="Volume slider"
           className="w-full"
         />
       </div>

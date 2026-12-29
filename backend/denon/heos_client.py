@@ -23,6 +23,54 @@ class HeosClient:
         self._writer: asyncio.StreamWriter | None = None
         self._lock = asyncio.Lock()
         self._pid: int | None = None
+        self._browse_lock=asyncio.Lock()
+        self.events_available=False
+        self.changed=asyncio.Event()
+
+    async def watch_events(self):
+        """Keep unsolicited HEOS notifications away from command responses."""
+        delay=1
+        while True:
+            writer=None
+            try:
+                reader,writer=await asyncio.wait_for(asyncio.open_connection(self._host,self._port),5)
+                writer.write(b"heos://system/register_for_change_events?enable=on\r\n")
+                await asyncio.wait_for(writer.drain(),3)
+                waiting=False
+                while True:
+                    try:
+                        line=await asyncio.wait_for(reader.readline(),60 if self.events_available and not waiting else 6)
+                    except TimeoutError:
+                        if not self.events_available or waiting:
+                            raise
+                        writer.write(b"heos://system/heart_beat\r\n")
+                        await asyncio.wait_for(writer.drain(),3)
+                        waiting=True
+                        continue
+                    waiting=False
+                    if not line:
+                        raise ConnectionError()
+                    message=json.loads(line).get("heos",{})
+                    command=message.get("command","")
+                    if command=="system/register_for_change_events":
+                        if message.get("result")!="success":
+                            return
+                        delay=1
+                        self.events_available=True
+                    elif command in {"event/player_now_playing_changed","event/player_state_changed",
+                                     "event/player_queue_changed","event/players_changed"}:
+                        self.changed.set()
+            except TimeoutError:
+                if self.events_available:
+                    delay=1
+            except (OSError,ValueError):
+                pass
+            finally:
+                self.events_available=False
+                if writer:
+                    writer.close()
+            await asyncio.sleep(delay)
+            delay=min(30,delay*2)
 
     async def connect(self) -> None:
         """Connect and discover player ID."""
@@ -169,51 +217,31 @@ class HeosClient:
 
 
 
-        async with self._lock:
-            if not self._writer or self._writer.is_closing():
-                _LOGGER.info("HEOS browse: reconnecting...")
-                await self._reconnect()
-                if not self._writer:
-                    _LOGGER.warning("HEOS browse: reconnect failed")
-                    return {**empty, "_debug": "reconnect_failed"}
+        async with self._browse_lock:
+            writer=None
             try:
-                url = f"heos://browse/browse?{params}"
-                _LOGGER.info("HEOS TX: %s", url)
-                self._writer.write(f"{url}\r\n".encode())
-                await asyncio.wait_for(self._writer.drain(), timeout=3)
-
-                # HEOS may return "command under process" first, then the actual data.
-                # It may also return responses from other commands (e.g. media poller).
-                # Read up to 5 lines looking for a browse/browse response with payload.
-                resp = None
-                debug_lines = []
-                for attempt in range(5):
-                    if not self._reader:
-                        raise ConnectionError("HEOS disconnected")
-                    line = await asyncio.wait_for(self._reader.readline(), timeout=8)
-                    data = json.loads(line.decode().strip())
-                    _LOGGER.debug("HEOS RX [%d]: %s", attempt, data)
-                    cmd = data.get("heos", {}).get("command", "")
-                    result = data.get("heos", {}).get("result", "")
-                    msg = data.get("heos", {}).get("message", "")
-                    has_payload = "payload" in data
-                    debug_lines.append(f"[{attempt}] cmd={cmd} result={result} payload={'yes' if has_payload else 'no'} msg={msg[:80]}")
-                    if cmd == "browse/browse":
-                        if result == "fail":
-                            _LOGGER.warning("HEOS browse failed: %s", msg)
-                            return {**empty, "_debug": debug_lines}
-                        if has_payload:
-                            resp = data
+                reader,writer=await asyncio.wait_for(asyncio.open_connection(self._host,self._port,limit=1048576),5)
+                writer.write(f"heos://browse/browse?{params}\r\n".encode())
+                await asyncio.wait_for(writer.drain(),3)
+                debug_lines=[]
+                async with asyncio.timeout(8):
+                    for _ in range(5):
+                        resp=json.loads(await reader.readline())
+                        reply=resp.get("heos",{})
+                        if reply.get("command")!="browse/browse":
+                            continue
+                        if reply.get("result")=="fail":
+                            return empty
+                        if "payload" in resp:
                             break
-                    # Skip non-browse responses (e.g. now_playing from media poller)
-                if resp is None:
-                    _LOGGER.warning("HEOS browse: no payload found in %d lines", len(debug_lines))
-                    return {**empty, "_debug": debug_lines}
-
-            except Exception as exc:
-                _LOGGER.warning("HEOS browse error: %s", exc)
-                await self.disconnect()
-                return {**empty, "_debug": f"exception: {exc}"}
+                    else:
+                        return empty
+            except (OSError,ValueError) as exc:
+                _LOGGER.warning("HEOS browse failed (%s)",type(exc).__name__)
+                return empty
+            finally:
+                if writer:
+                    writer.close()
 
         # Parse count from message string
         msg = resp.get("heos", {}).get("message", "")

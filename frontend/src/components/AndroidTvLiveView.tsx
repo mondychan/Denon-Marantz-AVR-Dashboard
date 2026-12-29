@@ -94,6 +94,7 @@ export default function AndroidTvLiveView({
   const [fullscreen, setFullscreen] = useState(false)
   const screenshotRef = useRef<string | null>(null)
   const busyRef = useRef(false)
+  const queued=useRef(false)
 
   const isMini = variant === 'mini'
   const isDialogButton = variant === 'dialogButton'
@@ -159,7 +160,8 @@ export default function AndroidTvLiveView({
   }
 
   const refreshScreenshot = async (options: { trackBusy?: boolean } = {}) => {
-    if (document.hidden || !adbConnected || busyRef.current) return false
+    if (document.hidden || !adbConnected) return false
+    if(busyRef.current){queued.current=true;return false}
     busyRef.current = true
     if (options.trackBusy !== false) setBusy(true)
     setError(null)
@@ -190,6 +192,10 @@ export default function AndroidTvLiveView({
       return false
     } finally {
       busyRef.current = false
+      if(queued.current){
+        queued.current=false
+        if(!document.hidden&&!controller.current?.signal.aborted)void refreshScreenshot({trackBusy:false})
+      }
       if (options.trackBusy !== false) setBusy(false)
     }
   }

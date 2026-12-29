@@ -31,6 +31,10 @@ _CV_RE = re.compile(r"^CV([A-Z0-9]+)\s+(\d+)$")
 _COMMAND_RE = re.compile(COMMAND_PATTERN)
 
 
+def retry_delay(attempt):
+    return min(30, (1,2,4,8,15,30)[min(attempt-1,5)] * random.uniform(0.9, 1.1))
+
+
 class DenonTelnetClient:
     """Async telnet client for Denon AVR."""
 
@@ -50,6 +54,7 @@ class DenonTelnetClient:
         self._reconnecting = False
         self._send_lock = asyncio.Lock()
         self._generation = 0
+        self._targets = {}
         self.has_clients = lambda: True
         self.reconnects = 0
 
@@ -173,10 +178,17 @@ class DenonTelnetClient:
         if not self._connected or not self._writer:
             _LOGGER.warning("Not connected, cannot send: %s", command)
             return False
+        ticket = object()
+        zone = volume[1] if volume and volume[2].isdigit() else None
+        if zone:
+            self._targets[zone] = ticket
         epoch = self._generation
         started = time.monotonic()
         try:
             async with self._send_lock:
+                if zone and self._targets.get(zone) is not ticket:
+                    telemetry.event("AVR · volume superseded")
+                    return False
                 if epoch != self._generation or time.monotonic() - started > 1:
                     telemetry.event("AVR · expired command")
                     return False
@@ -213,7 +225,7 @@ class DenonTelnetClient:
                 try:
                     chunk = await asyncio.wait_for(
                         self._reader.read(4096),
-                        timeout=TELNET_HEARTBEAT_INTERVAL + 15,
+                        timeout=TELNET_HEARTBEAT_INTERVAL * 1.5,
                     )
                     if not chunk:
                         await self._handle_disconnect()
@@ -294,7 +306,7 @@ class DenonTelnetClient:
                 attempt += 1
                 _LOGGER.info("Reconnect attempt %d to %s", attempt, self.host)
                 try:
-                    await asyncio.sleep(min(30, (1,2,4,8,15,30)[min(attempt-1,5)] * random.uniform(0.9, 1.1)))
+                    await asyncio.sleep(retry_delay(attempt))
                     await self.connect()
                     if not self._connected:
                         continue

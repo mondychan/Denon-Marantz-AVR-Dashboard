@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import {useVolumeTarget} from '../hooks/useVolumeTarget'
 import type { ReceiverState, SendCommandFn, PostFn } from '../types'
 
 interface Props {
@@ -11,30 +11,8 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
   const volume = state.volume
   const muted = state.muted
   const volumeMax = state.volume_max ?? 98
-  const [dragging, setDragging] = useState(false)
-  const [localVol, setLocalVol] = useState(volume)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    if (!dragging && volume != null) setLocalVol(volume)
-  }, [volume, dragging])
-
-  useEffect(()=>()=>{if(debounceRef.current) clearTimeout(debounceRef.current)},[])
-  const displayVol = dragging ? localVol : volume
+  const {value:displayVol,change,flush,notice}=useVolumeTarget(volume,post,'/volume')
   const dB = displayVol != null ? (displayVol - 80).toFixed(1) : '—'
-
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value)
-    setLocalVol(val)
-    setDragging(true)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    debounceRef.current = setTimeout(async () => {
-      const current = debounceRef.current
-      await post('/volume', { level: val })
-      if(current===debounceRef.current) setDragging(false)
-    }, 150)
-  }, [post])
-
   return (
     <div className="card border-l-4 border-l-denon-gold">
       <div className="flex items-center justify-between mb-4">
@@ -74,11 +52,14 @@ export default function VolumeControl({ state, sendCommand, post }: Props) {
           >+</button>
         </div>
       </div>
+      {notice&&<p role="status" className="text-xs text-denon-muted">{notice}</p>}
       <input
         type="range"
         min={0} max={Math.min(volumeMax, 98)} step={0.5}
         value={displayVol ?? 0}
-        onChange={handleChange}
+        onChange={change}
+          onPointerUp={flush} onKeyUp={flush}
+          aria-label="Volume slider"
         className="w-full"
       />
       <div className="flex justify-between text-[10px] text-denon-muted/50 mt-1.5 px-0.5">

@@ -10,6 +10,7 @@ import re
 import time
 import shlex
 import telemetry
+from androidtv.video import Preview
 from pathlib import Path
 from typing import Any
 
@@ -62,7 +63,8 @@ class AndroidTvAdbClient:
         self.capture_ms = 0
         self.convert_ms = 0
         self.operations = 0
-        self.stream_lock = asyncio.Lock()
+        self.preview = Preview()
+        self._captures = {}
 
     @property
     def statefile(self) -> Path:
@@ -125,6 +127,7 @@ class AndroidTvAdbClient:
             return await self._disconnect(clear_host)
 
     async def _disconnect(self, clear_host):
+        await self.preview.close()
         if self.enabled and self.serial:
             try:
                 await self._adb("disconnect", self.serial, timeout=5)
@@ -402,6 +405,23 @@ class AndroidTvAdbClient:
     ) -> bytes:
         self._require_connected()
         serial = self._serial()
+        key=(serial,image_format,max_width,quality)
+        if key not in self._captures:
+            self._captures[key]=[asyncio.create_task(self._capture(*key)),0]
+        shared=self._captures[key]
+        shared[1]+=1
+        task=shared[0]
+        try:
+            return await asyncio.shield(task)
+        finally:
+            shared[1]-=1
+            if not shared[1]:
+                del self._captures[key]
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task,return_exceptions=True)
+
+    async def _capture(self,serial,image_format,max_width,quality):
         async with self._capture_lock:
             if serial != self.serial:
                 raise AdbError("TV changed")

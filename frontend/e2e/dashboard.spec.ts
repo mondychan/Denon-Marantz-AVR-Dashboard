@@ -63,3 +63,66 @@ test('TV selection pins command to tab profile and IP',async({page})=>{
   await page.getByLabel('Right',{exact:true}).first().click()
   await expect.poll(()=>sent).toEqual(['second 192.168.1.2'])
 })
+
+test('H.264 decoding and screenshot fallback on interrupted video',async({page})=>{
+  test.skip(!process.env.PREVIEW_FIXTURE,'Requires generated H.264 test pattern')
+  const fixture=await import('node:fs').then(fs=>fs.readFileSync(process.env.PREVIEW_FIXTURE!))
+  const host='192.168.1.120'
+  const adb={host,connected:true,authorized:true,enabled:true}
+  await page.setViewportSize({width:1280,height:850})
+  await page.addInitScript(()=>localStorage.startTab='androidtv')
+  await page.routeWebSocket('**/api/v1/ws',ws=>{
+    ws.send(JSON.stringify({connected:false,android_tv:{host,connected:false},android_adb:adb}))
+  })
+  let screenshots=0
+  await page.route('**/api/v1/**',r=>{
+    const url=new URL(r.request().url())
+    if(url.pathname.endsWith('/screenshot'))screenshots++
+    if(url.pathname.endsWith('/video'))return r.fulfill({body:fixture,contentType:'video/h264'})
+    return r.fulfill({json:url.pathname.endsWith('/adb/status')?adb:{role:'admin',ok:true,apps:[]}})
+  })
+  await page.addInitScript(()=>{
+    const request=window.fetch
+    window.fetch=async(...args)=>{
+      const response=await request(...args)
+      if(!String(args[0]).includes('/adb/video?'))return response
+      const data=new Uint8Array(await response.arrayBuffer())
+      let offset=0
+      return new Response(new ReadableStream({
+        async pull(controller){
+          await new Promise(resolve=>setTimeout(resolve,70))
+          if(offset>=data.length){controller.close();return}
+          controller.enqueue(data.slice(offset,offset+20000))
+          offset+=20000
+        }
+      }))
+    }
+  })
+  await page.goto('/')
+  await page.getByLabel('Video resolution').selectOption('360')
+  await page.getByText('H.264 preview · 2 min').click()
+  await expect.poll(()=>page.locator('video').evaluateAll(nodes=>nodes.some(v=>(v as HTMLVideoElement).videoWidth===640&&(v as HTMLVideoElement).currentTime>0))).toBe(true)
+  await expect.poll(()=>screenshots).toBeGreaterThan(0)
+  await expect(page.getByText('Video interrupted. Loading screenshot.')).toBeVisible()
+})
+
+test('Compact remote fits 360 by 640 with 48px keys',async({page})=>{
+  await page.setViewportSize({width:360,height:640})
+  await page.addInitScript(()=>localStorage.startTab='androidtv')
+  await page.routeWebSocket('**/api/v1/ws',ws=>ws.send(JSON.stringify({
+    connected:false,android_tv:{host:'192.168.10.2',connected:true},android_adb:{enabled:false}
+  })))
+  await page.goto('/')
+  await page.getByText('Compact remote',{exact:true}).click()
+  const remote=page.locator('.compact-tv')
+  await expect(remote).toBeVisible()
+  await expect.poll(()=>remote.evaluate(node=>node.scrollHeight)).toBeLessThanOrEqual(640)
+  for(const name of ['Up','Down','Left','Right','OK','Home','Menu','Back','Play/Pause','Volume up','Volume down']){
+    const box=await remote.getByLabel(name,{exact:true}).boundingBox()
+    expect(box?.width,name).toBeGreaterThanOrEqual(48)
+    expect(box?.height,name).toBeGreaterThanOrEqual(48)
+    expect(box!.y+box!.height,name).toBeLessThanOrEqual(640)
+  }
+  await page.getByText('Close',{exact:true}).click()
+  await expect(remote).toHaveCount(0)
+})

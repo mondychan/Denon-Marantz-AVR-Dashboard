@@ -23,7 +23,7 @@ from denon.const import COMMAND_PATTERN
 from denon import info as receiver_info
 from denon.discovery import discover_receivers
 from routes import power, volume, audio, zone2, media, status, androidtv
-from state import app_state
+from state import app_state, Outbox
 from androidtv.registry import registry
 from androidtv.relocate import watch_addresses
 
@@ -331,15 +331,15 @@ async def websocket_endpoint(ws: WebSocket):
         await ws.close(code=4003)
         return
     await ws.accept()
-    queue = asyncio.Queue(maxsize=1)
+    queue = Outbox()
+    if not app_state.ws_clients and app_state.heos:
+        app_state.heos.changed.set()
     app_state.ws_clients[ws] = queue
-    send_lock = asyncio.Lock()
-    pump = asyncio.create_task(app_state.stream(ws, queue, send_lock))
+    pump = asyncio.create_task(app_state.stream(ws, queue))
 
     async def report(error=None):
-        async with send_lock:
-            await asyncio.wait_for(ws.send_json({"event":"command","id":request_id,
-                                               "accepted":error is None,"error":error}),2)
+        await queue.report({"event":"command","id":request_id,
+                            "accepted":error is None,"error":error})
 
     _LOGGER.info("WebSocket client connected (%d total)", len(app_state.ws_clients))
     try:

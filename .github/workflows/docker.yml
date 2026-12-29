@@ -83,7 +83,9 @@ jobs:
         run: |
           npm ci
           npm run build
-          CHROME_CHANNEL=chrome npx playwright test
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=640x360:rate=30 -t 3 -c:v libx264 -preset ultrafast -tune zerolatency -g 15 -pix_fmt yuv420p -f h264 "$RUNNER_TEMP/pattern.h264"
+          PREVIEW_FIXTURE="$RUNNER_TEMP/pattern.h264" CHROME_CHANNEL=chrome npx playwright test
   build:
     needs: [test, browser]
     runs-on: ubuntu-latest

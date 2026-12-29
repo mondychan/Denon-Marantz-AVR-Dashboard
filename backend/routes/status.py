@@ -226,6 +226,7 @@ async def metrics():
         "websockets": len(app_state.ws_clients),
         "telnet_reconnects": getattr(app_state.telnet, "reconnects", 0),
         "heos": bool(app_state.heos and app_state.heos.connected),
+        "heos_events": bool(app_state.heos and app_state.heos.events_available),
         "adb_calls": adb.operations,
         "capture_ms": adb.capture_ms,
         "conversion_ms": adb.convert_ms,

@@ -18,7 +18,8 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from androidtv.discovery import discover_android_tvs
-from fastapi import Depends
+import access
+from fastapi import Depends, Request
 from androidtv.registry import registry, selected as app_state, select_profile
 
 _LOGGER = logging.getLogger(__name__)
@@ -503,42 +504,15 @@ async def open_link(req: LinkRequest):
 
 
 @router.get("/adb/video")
-async def video(target: str, height: Literal["360","540","720"]="720"):
-    """Short opt-in screenrecord preview. No files or transcoding on the host."""
+async def video(request: Request, target: str, height: Literal["360","540","720"]="720"):
+    """Shared opt-in H.264 preview with a bounded queue per viewer."""
     adb = app_state.android_adb
     if not adb.enabled or not adb.serial or adb.host != target or adb.serial != f"{target}:{adb.port}":
         raise HTTPException(409, "Connect the selected ADB device")
-    if adb.stream_lock.locked():
-        raise HTTPException(409, "Preview already open")
     serial = adb.serial
-    size, rate={"360":("640x360","800000"),"540":("960x540","1500000"),"720":("1280x720","2500000")}[height]
-
-    async def chunks():
-        if adb.stream_lock.locked() or serial != adb.serial:
-            return
-        async with adb.stream_lock:
-            proc = await asyncio.create_subprocess_exec(
-                adb.adb_path, "-s", serial, "exec-out", "screenrecord",
-                "--output-format=h264", "--size", size, "--bit-rate", rate,
-                "--time-limit", "120", "-", env=adb.environment(),
-                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-            )
-            try:
-                async with asyncio.timeout(125):
-                    assert proc.stdout is not None
-                    while serial == adb.serial:
-                        chunk = await asyncio.wait_for(proc.stdout.read(65536), 8)
-                        if not chunk:
-                            break
-                        yield chunk
-            except TimeoutError:
-                return
-            finally:
-                if proc.returncode is None:
-                    proc.kill()
-                await asyncio.shield(proc.communicate())
-
-    return StreamingResponse(chunks(), media_type="video/h264",
+    adb.preview.check(serial,height)
+    chunks=adb.preview.chunks(adb,serial,height,lambda:access.role(request)=="admin")
+    return StreamingResponse(chunks, media_type="video/h264",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 

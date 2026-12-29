@@ -293,3 +293,33 @@ button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outli
 button:not(:disabled){cursor:pointer}
 @media (max-width:480px){.toolbox{padding:.5rem .65rem}.toolbox button{min-height:44px}.remote-card-layout{--remote-gap:.6rem;--remote-card-padding:.75rem}.remote-row-btn{min-height:44px}}
 @media(prefers-reduced-motion:reduce){*,*::after,*::before{transition-duration:0s!important;animation-duration:0s!important}}
+
+:focus-visible {outline: 2px solid var(--color-denon-gold, #f8cb70);outline-offset:3px}
+.tv-keyboard input {min-width:0}
+.remote-card-layout {
+  --dpad-up-down-h:max(48px, 3rem);
+  --dpad-left-right-w:max(48px, 3rem);
+  --row-height:3rem;
+  --media-row-height:3rem;
+}
+.remote-card-layout.compact-tv {
+  position:fixed;
+  z-index:100;
+  inset:0;
+  height:100dvh;
+  overflow:auto;
+  border-radius:0;
+  background:var(--color-denon-dark,#121318);
+  justify-content:safe center;
+  --remote-card-padding:12px;
+  --remote-gap:8px;
+  --dpad-size:clamp(196px,calc(100dvh - 360px),288px);
+  --dpad-ok-size:76px;
+  --dpad-offset:4px;
+  padding-top:max(12px,env(safe-area-inset-top))!important;
+  padding-bottom:max(12px,env(safe-area-inset-bottom))!important;
+}
+.compact-tv > * {flex-shrink:0}
+.compact-tv .tv-power-row,.compact-tv .tv-keyboard {display:none}
+.compact-tv button {min-width:48px;min-height:48px}
+.compact-tv .remote-knob {height:118px!important;grid-template-rows:48px 22px 48px}
