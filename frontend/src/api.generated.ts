@@ -1179,6 +1179,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/androidtv/adb/fast-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Configure Fast Keys */
+        post: operations["configure_fast_keys_api_v1_androidtv_adb_fast_keys_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/androidtv/adb/service": {
         parameters: {
             query?: never;
@@ -1759,6 +1776,13 @@ export interface components {
              * @enum {string}
              */
             mode: "ON" | "AUTO" | "OFF";
+        };
+        /** FastKeysRequest */
+        FastKeysRequest: {
+            /** Target */
+            target: string;
+            /** Enabled */
+            enabled: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -3841,6 +3865,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    configure_fast_keys_api_v1_androidtv_adb_fast_keys_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FastKeysRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

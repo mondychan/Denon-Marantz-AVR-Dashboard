@@ -166,7 +166,7 @@ export default function AndroidTvRemote({ state, activeAndroidPanel, setActiveAn
       if (feedbackTimer.current) clearTimeout(feedbackTimer.current)
       feedbackTimer.current = window.setTimeout(() => setActiveFeedback(null), 180)
     }
-    if (!ok) showCommandError(`${label} failed`)
+    if (!ok) showCommandError(label + " · " + t("Delivery not confirmed"))
     if (ok) vibrate()
     return ok
   }

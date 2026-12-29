@@ -239,6 +239,7 @@ The dashboard exposes a full REST API at `/api/v1/`. All POST endpoints accept J
 
 | Method | Endpoint | Body | Description |
 |---|---|---|---|
+| `POST` | `/api/v1/androidtv/adb/fast-keys` | `target`, `enabled` | Toggle fast keys for the selected TV |
 | `POST` | `/api/v1/power/on` | — | Turn on main zone |
 | `POST` | `/api/v1/power/off` | — | Standby main zone |
 | `POST` | `/api/v1/power/toggle` | — | Toggle main zone power |
@@ -405,3 +406,9 @@ Android TV control uses Android TV Remote Service on Android TV / Google TV devi
 ## License
 
 MIT
+
+## Fast ADB keys
+
+On older Android TVs where each standard ADB key launches a Java process, open TV profiles & diagnostics, run diagnostics, then choose Enable fast ADB. This optional setting is stored per TV. Remote remains preferred in Auto mode. A cold start may take a second.
+
+The Docker build compiles the Java source in android-helper with a checksum-pinned D8 toolchain. The server temporarily copies the resulting JAR over an authorized ADB connection, starts it with the Android shell's existing input implementation and removes the JAR. No APK, network listener or boot service is installed. The process accepts only numeric keys over its ADB pipe and exits after two minutes without input or when disconnected. Identity is checked for each key. If startup fails before sending, standard input is used. A missing acknowledgment after writing a key is never retried. Disable fast ADB from the same diagnostics panel.

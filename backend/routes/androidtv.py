@@ -279,9 +279,19 @@ async def remote_diagnostics(target: str):
     reason,hint=guidance(installed=installed, enabled=enabled, version=version, adb_state=adb_state,
                          control=control, pairing=pairing, connected=connected,
                          requires_pairing=tv.error=="Pairing required")
-    return dict(host=host, control=control, pairing=pairing, authorized=adb_state=="device", installed=installed, reason=reason,
+    return dict(fast_keys=adb.fast_keys, fast_ready=adb.keys.ready, host=host, control=control, pairing=pairing, authorized=adb_state=="device", installed=installed, reason=reason,
                 remote_connected=connected, adb_state=adb_state, network=network, load=load, paired=tv.paired, pairing_saved=saved,
                 version=version, enabled=enabled, memory=memory, uptime=uptime, temperature=temperature, hint=hint)
+
+
+class FastKeysRequest(BaseModel):
+    target: str
+    enabled: bool
+
+
+@router.post("/adb/fast-keys")
+async def configure_fast_keys(req: FastKeysRequest):
+    return await _adb_call(app_state.android_adb.configure_keys(req.target, req.enabled))
 
 
 class ServiceAction(BaseModel):

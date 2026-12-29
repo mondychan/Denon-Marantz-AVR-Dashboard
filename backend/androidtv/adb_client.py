@@ -11,6 +11,7 @@ import time
 import shlex
 import telemetry
 from androidtv.video import Preview
+from androidtv.key_channel import KeyChannel
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +70,9 @@ class AndroidTvAdbClient:
         self.convert_ms = 0
         self.operations = 0
         self.preview = Preview()
+        self.keys = KeyChannel()
+        self.fast_file = self.storage_dir / "fast-keys"
+        self.fast_keys = self.fast_file.exists()
         self._captures = {}
 
     @property
@@ -109,6 +113,7 @@ class AndroidTvAdbClient:
         port = port or self.default_port
         serial = f"{host}:{port}"
         async with self._lock:
+            await self.keys.close()
             out = await self._adb("connect", serial, timeout=10)
             self.host = host
             self.port = port
@@ -147,6 +152,7 @@ class AndroidTvAdbClient:
             return await self._disconnect(clear_host)
 
     async def _disconnect(self, clear_host):
+        await self.keys.close()
         await self.preview.close()
         if self.enabled and self.serial:
             try:
@@ -560,7 +566,32 @@ class AndroidTvAdbClient:
     async def input_key(self, host: str, code: int):
         async with self._lock:
             await self._check_target(host)
+            if self.fast_keys:
+                cold = not self.keys.ready
+                prepared = await self.keys.prepare(self)
+                if cold:
+                    # Starting a new transport may span an ADB reconnect.
+                    await self._check_target(host)
+                if prepared:
+                    await self.keys.send(self._serial(), code)
+                    return
             await self._shell("input", "keyevent", str(code))
+
+    async def configure_keys(self, host: str, enabled: bool):
+        async with self._lock:
+            if host != self.host:
+                raise AdbError("Wrong ADB target")
+            if enabled:
+                await self._check_target(host)
+                self.keys.retry_after = 0
+                if not await self.keys.prepare(self):
+                    raise AdbError("Fast keys unavailable on this TV")
+                self.fast_file.touch()
+            else:
+                self.fast_file.unlink(missing_ok=True)
+                await self.keys.close()
+            self.fast_keys = enabled
+            return {"fast_keys": enabled, "ready": self.keys.ready}
 
     async def _probe(self) -> str | None:
         if not self.serial:

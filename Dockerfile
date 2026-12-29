@@ -11,6 +11,12 @@ RUN npm run build
 # ============================================================
 # Stage 2: Production image
 # ============================================================
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS keys-build
+WORKDIR /build
+ADD --checksum=sha256:1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac https://dl.google.com/dl/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar r8.jar
+COPY android-helper/DashboardKeys.java .
+RUN javac --release 8 DashboardKeys.java && java -cp r8.jar com.android.tools.r8.D8 --min-api 23 --output keys.jar DashboardKeys.class
+
 FROM python:3.13-slim AS production
 WORKDIR /app
 
@@ -27,6 +33,7 @@ RUN pip install --no-cache-dir --no-compile --require-hashes -r requirements.txt
 
 # Copy backend code
 COPY backend/ .
+COPY --from=keys-build /build/keys.jar /app/androidtv/keys.jar
 
 # Copy built frontend
 COPY --from=frontend-build /build/dist /app/static
