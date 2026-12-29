@@ -88,12 +88,16 @@ test('H.264 decoding and screenshot fallback on interrupted video',async({page})
       if(!String(args[0]).includes('/adb/video?'))return response
       const data=new Uint8Array(await response.arrayBuffer())
       let offset=0
+      let first=20000
+      while(first<data.length-4 && !(data[first]===0&&data[first+1]===0&&data[first+2]===0&&data[first+3]===1)) first++
       return new Response(new ReadableStream({
         async pull(controller){
-          await new Promise(resolve=>setTimeout(resolve,70))
+          // A static Android launcher can send a short burst and then go idle.
+          await new Promise(resolve=>setTimeout(resolve,offset===first?1400:70))
           if(offset>=data.length){controller.close();return}
-          controller.enqueue(data.slice(offset,offset+20000))
-          offset+=20000
+          const size=offset===0?first:20000
+          controller.enqueue(data.slice(offset,offset+size))
+          offset+=size
         }
       }))
     }
@@ -102,6 +106,7 @@ test('H.264 decoding and screenshot fallback on interrupted video',async({page})
   await page.getByLabel('Video resolution').selectOption('360')
   await page.getByText('H.264 preview · 2 min').click()
   await expect.poll(()=>page.locator('video').evaluateAll(nodes=>nodes.some(v=>(v as HTMLVideoElement).videoWidth===640&&(v as HTMLVideoElement).currentTime>0))).toBe(true)
+  await expect.poll(()=>page.locator('video').evaluateAll(nodes=>nodes.some(v=>(v as HTMLVideoElement).currentTime>0.3))).toBe(true)
   await expect.poll(()=>screenshots).toBeGreaterThan(0)
   await expect(page.getByText('Video interrupted. Loading screenshot.')).toBeVisible()
 })

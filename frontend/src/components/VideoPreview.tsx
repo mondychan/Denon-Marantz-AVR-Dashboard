@@ -14,7 +14,30 @@ export default function VideoPreview({host,fallback}:{host:string;fallback:()=>v
     const node=video.current
     const start=performance.now()
     const abort=new AbortController()
-    let bootstrap: ReturnType<typeof setTimeout> | undefined
+    let idle: ReturnType<typeof setTimeout> | undefined
+    let drain: ReturnType<typeof setTimeout> | undefined
+    let source:MediaSource|undefined
+    // Android screenrecord may send just one frame until the next key.
+    // End the buffered range so Chrome displays it. The next append reopens MSE.
+    function onReady(_reset?:boolean, media?:MediaSource){
+      source=media
+    }
+    function finishBurst(){
+      if(abort.signal.aborted || source?.readyState!=='open')return
+      const buffer=source.sourceBuffers[0]
+      if(!buffer)return
+      if(buffer.updating){
+        drain=setTimeout(finishBurst,80)
+        return
+      }
+      if(!buffer.buffered.length)return
+      const end=buffer.buffered.end(buffer.buffered.length-1)
+      source.endOfStream()
+      if(node.paused || node.ended){
+        node.currentTime=Math.max(0,end-0.04)
+        void node.play().catch(()=>{})
+      }
+    }
     let muxer: {destroy:()=>void}|undefined
     const stop=()=>{if(document.hidden)setPlaying(false)}
     document.addEventListener('visibilitychange',stop)
@@ -25,43 +48,33 @@ export default function VideoPreview({host,fallback}:{host:string;fallback:()=>v
       try{
         const {default:JMuxer}=await import('jmuxer')
         if(abort.signal.aborted)return
-        const stream=new JMuxer({node,mode:'video',flushingTime:100,maxDelay:600,readFpsFromTrack:true,fps:30})
+        const stream=new JMuxer({node,mode:'video',flushingTime:100,maxDelay:600,readFpsFromTrack:true,fps:30,onReady})
         muxer=stream
         const r=await tvFetch('/api/v1/androidtv/adb/video?target='+encodeURIComponent(host)+'&height='+height,{signal:abort.signal,cache:'no-store'})
         if(!r.ok||!r.body)throw Error('Preview unavailable')
         const reader=r.body.getReader()
-        // screenrecord can emit only one IDR on an unchanged home screen.
-        // Prime the browser decoder once with the same short GOP after a quiet gap.
-        const initial = new Uint8Array(256 * 1024)
-        let size = 0
-        let primed = false
         while(!abort.signal.aborted){
           const chunk=await reader.read()
-          if(chunk.done)break
+          if(chunk.done || abort.signal.aborted)break
+          clearTimeout(idle)
+          clearTimeout(drain)
+          const resume=node.ended
           stream.feed({video:chunk.value})
-          if(primed) continue
-          clearTimeout(bootstrap)
-          if(size + chunk.value.length > initial.length || node.readyState >= 2){
-            primed = true
-            continue
+          if(resume && source){
+            const buffer=source.sourceBuffers[0]
+            buffer?.addEventListener('updateend',()=>{
+              if(abort.signal.aborted || !buffer.buffered.length)return
+              node.currentTime=Math.max(0, buffer.buffered.end(buffer.buffered.length-1)-0.04)
+              void node.play().catch(()=>{})
+            },{once:true,signal:abort.signal})
           }
-          initial.set(chunk.value, size)
-          size += chunk.value.length
-          bootstrap = setTimeout(() => {
-            primed = true
-            if(abort.signal.aborted || node.readyState >= 2) return
-            const video = initial.subarray(0, size)
-            let idr = false, slices = 0
-            for(let i=3;i<size;i++){
-              if(video[i-3] || video[i-2] || video[i-1] !== 1) continue
-              const type = video[i] & 31
-              if(type === 5) idr = true
-              if(type === 1 || type === 5) slices++
-            }
-            if(idr && slices < 12){
-              for(let i=0;i<Math.ceil(8/slices);i++) stream.feed({video})
-            }
-          }, 400)
+          idle=setTimeout(()=>{
+            if(abort.signal.aborted)return
+            // JMuxer 2.1 holds the trailing NAL until another start code.
+            const tail={video:new Uint8Array(0),duration:40,isLastVideoFrameComplete:true}
+            stream.feed(tail)
+            drain=setTimeout(finishBurst,200)
+          },350)
         }
         if(abort.signal.aborted)return
         if(continuous&&performance.now()-start>100000&&node.readyState>=2&&!document.hidden){
@@ -77,7 +90,7 @@ export default function VideoPreview({host,fallback}:{host:string;fallback:()=>v
 
     }
     void run()
-    return ()=>{clearTimeout(bootstrap);clearTimeout(timeout);document.removeEventListener('visibilitychange',stop);abort.abort();muxer?.destroy()}
+    return ()=>{clearTimeout(idle);clearTimeout(drain);clearTimeout(timeout);document.removeEventListener('visibilitychange',stop);abort.abort();muxer?.destroy()}
   },[host,playing,height,tvFetch,continuous,cycle])
   return <section className="toolbox">
     <select aria-label="Video resolution" disabled={playing} value={height} onChange={e=>setHeight(e.target.value)}>
